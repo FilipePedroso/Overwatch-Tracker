@@ -1,0 +1,9 @@
+// Cloudflare Workers: publica o site estático da pasta site/ (sem código de
+// servidor). O "name" precisa ser igual ao nome do Worker no painel.
+{
+  "name": "overwatch-tracker",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./site"
+  }
+}
