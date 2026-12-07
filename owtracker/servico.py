@@ -90,7 +90,8 @@ class Servico:
             "pendente": self.pendente, "aviso": self.aviso,
             "inicio": self.inicio, "atualizacao": codigo_mudou_desde(self.inicio),
             "ajustes": {"nome_jogador": config["nome_jogador"], "diagnostico": config["diagnostico"],
-                        "iniciar_com_windows": sistema.inicia_com_windows()},
+                        "iniciar_com_windows": sistema.inicia_com_windows(),
+                        "abrir_com_jogo": config.get("abrir_com_jogo", True)},
         }
 
     def partidas(self):
@@ -224,6 +225,9 @@ class Servico:
             self.monitor.definir_nome(campos["nome_jogador"].split("#")[0].strip().upper())
         if "diagnostico" in campos:
             config["diagnostico"] = bool(campos["diagnostico"])
+            salvar_config(config)
+        if "abrir_com_jogo" in campos:
+            config["abrir_com_jogo"] = bool(campos["abrir_com_jogo"])
             salvar_config(config)
         if "iniciar_com_windows" in campos:
             sistema.definir_iniciar_com_windows(bool(campos["iniciar_com_windows"]))

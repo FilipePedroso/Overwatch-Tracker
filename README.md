@@ -16,6 +16,9 @@ resultado), com histórico e winrate por herói, mapa e modo.
 
 Dê dois cliques em `OW Tracker.pyw` (ou `python -m owtracker`) e jogue.
 Em **Ajustes**, ligue *Iniciar com o Windows* para nunca precisar abrir o app.
+Com *Abrir com o Overwatch* (ligado por padrão), a janela do app abre sozinha
+quando o jogo abre, atrás dele, sem tirar o foco do jogo. Para isso o app
+precisa estar rodando em segundo plano (*Iniciar com o Windows*).
 
 - **Dashboard**: partida em andamento (atualiza a cada Tab), winrate, médias,
   partidas recentes, desempenho por função, subfunção e modo de mapa.

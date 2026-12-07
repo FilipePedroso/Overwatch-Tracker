@@ -12,7 +12,7 @@ import winreg
 from ctypes import wintypes
 from pathlib import Path
 
-from .captura import nome_do_processo
+from .captura import PROCESSOS_JOGO, nome_do_processo
 
 RAIZ_PROJETO = Path(__file__).resolve().parent.parent
 CHAVE_INICIAR = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -24,7 +24,7 @@ LOCAIS_EDGE = (
 )
 
 
-def abrir_janela(url, esperar=False):
+def abrir_janela(url, esperar=False, sem_foco=False):
     """Abre a interface numa janela de aplicativo (Edge sem abas nem barra de
     endereço), ou traz para frente a que já estiver aberta.
 
@@ -35,10 +35,13 @@ def abrir_janela(url, esperar=False):
     na primeira vez, o padrão centralizado. Nada é forçado depois que a janela
     aparece: você pode mexer nela à vontade.
     esperar=True aguarda a janela aparecer (para quem vai encerrar logo em seguida).
+    sem_foco=True (o Overwatch acabou de abrir): abre sem tirar o jogo da
+    frente; se já houver uma janela do app, não mexe nela.
     Sem o Edge, usa o navegador padrão."""
     abertas = _janelas_do_app()
     if abertas:
-        _trazer_para_frente(abertas[0])
+        if not sem_foco:
+            _trazer_para_frente(abertas[0])
         return
     edge = next((p for p in LOCAIS_EDGE if p.exists()), None)
     if not edge:
@@ -51,7 +54,8 @@ def abrir_janela(url, esperar=False):
                f"--window-size={int(largura / escala)},{int(altura / escala)}",
                f"--window-position={int(x / escala)},{int(y / escala)}"]
     subprocess.Popen(comando, creationflags=subprocess.DETACHED_PROCESS)
-    frente = threading.Thread(target=_frente_quando_abrir, args=(maximizada,), daemon=True, name="janela")
+    alvo = _sem_tirar_o_jogo_da_frente if sem_foco else _frente_quando_abrir
+    frente = threading.Thread(target=alvo, args=(maximizada,), daemon=True, name="janela")
     frente.start()
     if esperar:
         frente.join()
@@ -80,6 +84,11 @@ user32.GetForegroundWindow.restype = wintypes.HWND
 user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.c_void_p]
 user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 user32.SystemParametersInfoW.argtypes = [wintypes.UINT, wintypes.UINT, ctypes.c_void_p, wintypes.UINT]
 
@@ -147,6 +156,72 @@ def _frente_quando_abrir(maximizar=False, limite=15.0):
                 time.sleep(0.3)
             return
         time.sleep(0.1)
+
+
+def _sem_tirar_o_jogo_da_frente(maximizar=False, limite=20.0):
+    """A janela nova do Edge vem para frente sozinha; se o Overwatch já tem
+    janela, devolve o foco a ele. O app fica aberto atrás do jogo (Alt+Tab)."""
+    fim = time.monotonic() + limite
+    while time.monotonic() < fim:
+        abertas = _janelas_do_app()
+        if abertas:
+            if maximizar:
+                user32.ShowWindow(abertas[0], SW_MAXIMIZE)
+            jogo = _janela_do_jogo()
+            if jogo and user32.GetForegroundWindow() != jogo:
+                _trazer_para_frente(jogo)
+            return
+        time.sleep(0.2)
+
+
+def _janela_do_jogo():
+    achada = []
+
+    def visitar(hwnd, _):
+        if user32.IsWindowVisible(hwnd) and nome_do_processo(hwnd) in PROCESSOS_JOGO:
+            achada.append(hwnd)
+            return False
+        return True
+
+    user32.EnumWindows(_ENUMERAR(visitar), 0)
+    return achada[0] if achada else None
+
+
+class _PROCESSO(ctypes.Structure):
+    _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
+                ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                ("pcPriClassBase", ctypes.c_long), ("dwFlags", wintypes.DWORD),
+                ("szExeFile", ctypes.c_wchar * 260)]
+
+
+def jogo_rodando():
+    """O processo do Overwatch existe (aberto, mesmo sem janela ainda)?"""
+    foto = kernel32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+    if foto in (0, -1, ctypes.c_void_p(-1).value):
+        return False
+    try:
+        processo = _PROCESSO()
+        processo.dwSize = ctypes.sizeof(_PROCESSO)
+        tem = kernel32.Process32FirstW(foto, ctypes.byref(processo))
+        while tem:
+            if processo.szExeFile.lower() in PROCESSOS_JOGO:
+                return True
+            tem = kernel32.Process32NextW(foto, ctypes.byref(processo))
+        return False
+    finally:
+        kernel32.CloseHandle(foto)
+
+
+def vigiar_jogo(parar, ao_abrir, intervalo=3.0):
+    """Chama ao_abrir() quando o Overwatch abre (o processo aparece). Se ele
+    já estava aberto quando o app começou, espera a próxima abertura."""
+    aberto = jogo_rodando()
+    while not parar.wait(intervalo):
+        agora = jogo_rodando()
+        if agora and not aberto:
+            ao_abrir()
+        aberto = agora
 
 
 def lembrar_tamanho_da_janela(parar):

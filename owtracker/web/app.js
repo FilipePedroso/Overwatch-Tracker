@@ -957,6 +957,10 @@ function paginaAjustes() {
     <div class="ajuste"><div class="texto"><b>Iniciar com o Windows</b>
       <span>Começa a registrar sozinho, sem abrir esta janela.</span></div>
       <label class="interruptor"><input type="checkbox" data-ajuste="iniciar_com_windows" ${a.iniciar_com_windows ? "checked" : ""}><span></span></label></div>
+    <div class="ajuste"><div class="texto"><b>Abrir com o Overwatch</b>
+      <span>Quando o jogo abrir, esta janela abre também, atrás do jogo (sem tirar o foco dele).
+        ${a.iniciar_com_windows ? "" : "<br><em>Precisa do app rodando: ligue também \"Iniciar com o Windows\".</em>"}</span></div>
+      <label class="interruptor"><input type="checkbox" data-ajuste="abrir_com_jogo" ${a.abrir_com_jogo !== false ? "checked" : ""}><span></span></label></div>
     <div class="ajuste"><div class="texto"><b>Encerrar o OW Tracker</b>
       <span>Fechar esta janela não para o registro. Isto para tudo até você abrir o app de novo.</span></div>
       <button class="botao perigo" data-sair>Sair</button></div>

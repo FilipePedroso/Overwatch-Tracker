@@ -85,6 +85,14 @@ def main():
     threading.Thread(target=sistema.lembrar_tamanho_da_janela, args=(servico.sair,),
                      daemon=True, name="tamanho-janela").start()
 
+    def ao_abrir_o_jogo():
+        if servico.monitor.config.get("abrir_com_jogo", True):
+            logging.getLogger("owtracker").info("Overwatch aberto: abrindo a janela do app")
+            sistema.abrir_janela(URL, sem_foco=True)
+
+    threading.Thread(target=sistema.vigiar_jogo, args=(servico.sair, ao_abrir_o_jogo),
+                     daemon=True, name="vigia-jogo").start()
+
     logging.getLogger("owtracker").info("no ar em %s", URL)
     if not minimizado:
         sistema.abrir_janela(URL)

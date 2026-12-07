@@ -29,7 +29,7 @@ LOG_DIAGNOSTICO = PASTA_DADOS / "diagnostico.log"
 LOG_TECLAS = PASTA_DADOS / "teclas.log"  # teclas de habilidade e o que o detector fez com cada uma
 ARQUIVO_DIGITOS = PASTA_DADOS / "digitos.json"  # modelos aprendidos do reconhecedor
 
-CONFIG_PADRAO = {"diagnostico": True, "nome_jogador": "", "partidas_por_falante": {}}
+CONFIG_PADRAO = {"diagnostico": True, "nome_jogador": "", "partidas_por_falante": {}, "abrir_com_jogo": True}
 INTERVALO = 1.0          # s entre leituras das legendas
 TELA_INTEIRA_A_CADA = 3  # leituras (ou seja, a cada ~3 s)
 VERIFICAR_TAB = 0.1      # s entre checagens da tecla Tab (custo desprezível)
