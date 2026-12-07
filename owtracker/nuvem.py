@@ -10,6 +10,9 @@ e as correções feitas no site.
   Storage. Sem internet, ficam na fila.
 - Correções: heróis corrigidos no site voltam para cá e ensinam a biblioteca
   de retratos (ver Servico.aplicar_correcao).
+- Ao vivo: a partida em andamento (a cada Tab) vai por atualizar_ao_vivo() e o
+  site recebe pelo Realtime. No máximo uma vez a cada AO_VIVO_MINIMO segundos,
+  e de novo a cada AO_VIVO_PULSO enquanto durar (o site sabe que ainda vale).
 
 Só usa a biblioteca padrão (urllib). Endereço e chave pública do projeto em
 owtracker/nuvem.json (gerado por ferramentas/gerar_site.py).
@@ -38,6 +41,8 @@ ARQUIVO_CONFIG = Path(__file__).resolve().parent / "nuvem.json"
 ARQUIVO_SESSAO = PASTA_DADOS / "sessao.bin"
 ARQUIVO_ESTADO = PASTA_DADOS / "nuvem.json"  # última correção puxada etc.
 INTERVALO = 15  # s entre ciclos de envio
+AO_VIVO_MINIMO = 2.0   # s entre envios da partida em andamento
+AO_VIVO_PULSO = 60.0   # s: reenvia a partida em andamento mesmo sem mudança
 
 
 class ErroNuvem(Exception):
@@ -140,6 +145,11 @@ class Nuvem:
         self._thread = None
         self._trava_sessao = threading.Lock()
         self._conferiu_existentes = False
+        self._sincronizar_ja = True
+        self._ao_vivo = None            # partida em andamento (dict) ou None
+        self._ao_vivo_novo = False      # mudou desde o último envio
+        self._ao_vivo_no_ar = False     # a plataforma tem uma partida em andamento nossa
+        self._ao_vivo_enviado_em = float("-inf")
 
     # ------------------------------------------------------------ estado
 
@@ -271,13 +281,27 @@ class Nuvem:
         self._acordar.set()
 
     def acordar(self):
+        """Partida nova ou alterada: sincroniza já."""
+        self._sincronizar_ja = True
+        self._acordar.set()
+
+    def ao_vivo(self, dados):
+        """Partida em andamento mudou (ou acabou, com None)."""
+        self._ao_vivo, self._ao_vivo_novo = dados, True
         self._acordar.set()
 
     def _loop(self):
+        proxima = 0.0
         while not self._sair.is_set():
+            espera = INTERVALO
             if self.configurada and self.conectada:
                 try:
-                    self.sincronizar()
+                    agora = time.monotonic()
+                    if self._sincronizar_ja or agora >= proxima:
+                        self._sincronizar_ja = False
+                        proxima = agora + INTERVALO
+                        self.sincronizar()
+                    espera = min(max(proxima - time.monotonic(), 0.1), self._enviar_ao_vivo())
                     if self.ultimo_erro:
                         self.ultimo_erro = None
                         self.ao_mudar()
@@ -289,8 +313,37 @@ class Nuvem:
                         self.ao_mudar()
                 except Exception:
                     log.exception("erro na sincronização")
-            self._acordar.wait(INTERVALO)
+            self._acordar.wait(espera)
             self._acordar.clear()
+        if self._ao_vivo_no_ar and self.conectada:  # saindo: o site não fica com uma partida fantasma
+            try:
+                self._rest("POST", "rpc/atualizar_ao_vivo", {"dados": None})
+            except Exception:
+                pass
+
+    def _enviar_ao_vivo(self):
+        """Envia a partida em andamento se mudou (ou para o pulso). Devolve
+        em quantos segundos precisa ser chamado de novo."""
+        agora = time.monotonic()
+        desde = agora - self._ao_vivo_enviado_em
+        pulso = self._ao_vivo is not None and desde >= AO_VIVO_PULSO
+        if not (self._ao_vivo_novo or pulso):
+            return AO_VIVO_PULSO - desde if self._ao_vivo is not None else INTERVALO
+        if desde < AO_VIVO_MINIMO:
+            return AO_VIVO_MINIMO - desde
+        if self._ao_vivo is None and not self._ao_vivo_no_ar:
+            self._ao_vivo_novo = False  # nada no ar para limpar
+            return INTERVALO
+        dados = self._ao_vivo
+        self._ao_vivo_novo = False
+        self._ao_vivo_enviado_em = agora
+        try:
+            self._rest("POST", "rpc/atualizar_ao_vivo", {"dados": dados})
+        except Exception:
+            self._ao_vivo_novo = True  # tenta de novo no próximo ciclo
+            raise
+        self._ao_vivo_no_ar = dados is not None
+        return AO_VIVO_MINIMO if self._ao_vivo_novo else (AO_VIVO_PULSO if dados is not None else INTERVALO)
 
     def sincronizar(self):
         if not self._conferiu_existentes:

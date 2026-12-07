@@ -139,6 +139,9 @@ main { padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 20px
 .ao-vivo .rodape { grid-column: 1 / -1; color: var(--texto-3); font-size: 12px; margin-top: -6px; display: flex; justify-content: space-between; gap: 12px; align-items: center; }
 .ao-vivo .rodape button { background: none; border: 0; color: var(--texto-3); cursor: pointer; text-decoration: underline; font-size: 12px; }
 .ao-vivo .rodape button:hover { color: var(--derrota); }
+.slot-ao-vivo { display: flex; flex-direction: column; gap: 20px; }
+.slot-ao-vivo:empty { display: none; }
+.heroi-vivo { font: 600 16px "Barlow Condensed"; text-transform: uppercase; }
 .ocioso {
   display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-radius: var(--raio);
   background: var(--painel); border: 1px dashed #2c3752; color: var(--texto-2);

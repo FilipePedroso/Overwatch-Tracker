@@ -197,6 +197,18 @@ def parece_mapa_conhecido(nome):
     return any(similaridade(alvo, chave) >= 0.5 for chave in INDICE_MAPAS)
 
 
+class _SemAprender:
+    """A biblioteca de retratos só para consulta (aprender não faz nada)."""
+    def __init__(self, biblioteca):
+        self._biblioteca = biblioteca
+
+    def aprender(self, *args, **kwargs):
+        pass
+
+    def __getattr__(self, nome):
+        return getattr(self._biblioteca, nome)
+
+
 def _seus_valores(times):
     return next((j["valores"] for j in times["aliados"] if j["voce"]), {})
 
@@ -419,6 +431,7 @@ class Detector:
         self.biblioteca = None           # retratos.Biblioteca (o monitor entrega)
         self.contexto_fim = (None, {})   # herói e falas da partida que acabou
         self.times_pos_fim, self.times_pos_fim_em = None, float("-inf")
+        self._times_ao_vivo = (None, None)  # (times_em, times resumidos) da partida em andamento
         self.eventos = deque(maxlen=5000)  # (instante, texto) para o registro de teclas
         self.estatisticas_conhecidas = {}  # heroi_id -> {chave: tipo} já no banco (o monitor entrega)
         self.estat_pos_fim, self.painel_pos_fim_em = {}, float("-inf")  # painel lido depois do fim
@@ -440,9 +453,31 @@ class Detector:
             return None
         herois = p.herois_do_jogador(self.nome_jogador)
         atual = catalogo.heroi(p.heroi_atual) if p.heroi_atual else None
-        return {"heroi": atual["nome"] if atual else p.mais_votado(herois), "mapa": p.mapa_final(),
+        heroi = atual["nome"] if atual else p.mais_votado(herois)
+        return {"heroi": heroi, "mapa": p.mapa_final(),
                 "modo": p.modo_final(), "placar": p.placar.final(),
-                "habilidades": self._usos_da_partida(p)}
+                "habilidades": self._usos_da_partida(p),
+                "times": self._times_parciais(p, heroi)}
+
+    def _times_parciais(self, p, heroi):
+        """Os dois times do último Tab, para o site ao vivo: nome, herói e
+        números de cada jogador. Identifica numa cópia e sem ensinar a
+        biblioteca (quem aprende é a identificação do fim da partida)."""
+        if not p.times:
+            return None
+        if self._times_ao_vivo[0] == p.times_em:
+            return self._times_ao_vivo[1]
+        copia = {time_: [{**j, "valores": dict(j["valores"])} for j in lista] for time_, lista in p.times.items()}
+        if self.biblioteca is not None:
+            try:
+                identificar(copia, heroi, _SemAprender(self.biblioteca), p.falas, self.nome_jogador)
+            except Exception:  # ao vivo é só para mostrar: nunca derruba a leitura
+                pass
+        resumo = {time_: [{"posicao": j["posicao"], "voce": j["voce"], "nome": j.get("nome") or "",
+                           "heroi_id": j.get("heroi_id"), **j["valores"]} for j in lista]
+                  for time_, lista in copia.items()}
+        self._times_ao_vivo = (p.times_em, resumo)
+        return resumo
 
     # ------------------------------------------------------------ habilidades
 

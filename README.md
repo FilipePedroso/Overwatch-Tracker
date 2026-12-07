@@ -17,6 +17,8 @@ resultado), com histórico e winrate por herói, mapa e modo.
 2. Dê dois cliques em `OW Tracker.pyw` (ou `python -m owtracker`). Na primeira vez
    abre a página **Conectar este PC**: entre com Discord ou e-mail e senha.
 3. Jogue. Cada partida aparece num aviso do Windows e vai para a sua conta.
+   Com o site aberto (numa segunda tela, por exemplo), a partida em andamento
+   aparece **ao vivo** no Dashboard e é atualizada a cada Tab.
 
 Sem internet ou sem conta conectada, as partidas ficam numa fila local
 (`dados/partidas.db`) e são enviadas depois. Heróis corrigidos no site voltam

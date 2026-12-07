@@ -118,6 +118,13 @@ def main():
         checar("reenvio não desfaz a correção", cur.fetchone() == ("winston", "corrigido"))
         checar("herói inexistente é recusado",
                recusado(cur, "select public.corrigir_jogador(%s, 'inimigos', 2, 'nao-existe')", (pid,)))
+        cur.execute("select partidas_em is not null from public.ao_vivo")
+        checar("enviar partida avisa o site (ao_vivo.partidas_em)", cur.fetchone() == (True,))
+        cur.execute("select public.atualizar_ao_vivo(%s)", (json.dumps({"heroi": "Ana", "mapa": "Nepal"}),))
+        cur.execute("select dados->>'heroi' from public.ao_vivo")
+        checar("A grava a partida ao vivo", cur.fetchone() == ("Ana",))
+        checar("A não grava ao_vivo direto (só pela função)",
+               recusado(cur, "update public.ao_vivo set dados = null"))
 
         # --- usuário B não enxerga nem mexe em nada de A
         como(cur, B)
@@ -127,6 +134,13 @@ def main():
             checar(f"B não vê {tabela} de A", cur.fetchone()[0] == 0)
         cur.execute("select count(*) from public.perfis")
         checar("B só vê o próprio perfil", cur.fetchone()[0] == 1)
+        cur.execute("select count(*) from public.ao_vivo where usuario_id = %s", (A,))
+        checar("B não vê a partida ao vivo de A", cur.fetchone()[0] == 0)
+        cur.execute("select public.atualizar_ao_vivo(null)")
+        cur.execute("reset role")
+        cur.execute("select dados->>'heroi' from public.ao_vivo where usuario_id = %s", (A,))
+        checar("B não apaga a partida ao vivo de A", cur.fetchone() == ("Ana",))
+        como(cur, B)
         checar("B não altera partida de A",
                linhas(cur, "update public.partidas set resultado = 'empate' where id = %s", (pid,)) == 0)
         checar("B não apaga partida de A",
@@ -145,6 +159,8 @@ def main():
         checar("visitante não envia partida",
                recusado(cur, "select public.enviar_partida(%s)", (json.dumps(PARTIDA),)))
         checar("visitante não lê perfis", recusado(cur, "select count(*) from public.perfis"))
+        checar("visitante não lê ao_vivo", recusado(cur, "select count(*) from public.ao_vivo"))
+        checar("visitante não grava ao_vivo", recusado(cur, "select public.atualizar_ao_vivo('{}')"))
 
         # --- A apaga a sua partida: tudo dela vai junto
         como(cur, A)
@@ -153,6 +169,11 @@ def main():
         cur.execute("reset role")
         cur.execute("select count(*) from public.jogadores_partida where partida_id = %s", (pid,))
         checar("apagar a partida apaga os jogadores", cur.fetchone()[0] == 0)
+        cur.execute("select count(*) from pg_publication_tables where pubname = 'supabase_realtime' "
+                    "and schemaname = 'public' and tablename = 'ao_vivo'")
+        checar("ao_vivo está no Realtime", cur.fetchone()[0] == 1)
+        checar("apagar a conta continua funcionando (com o gatilho)",
+               not recusado(cur, "delete from auth.users where id in (%s, %s)", (A, B)))
     finally:
         con.rollback()  # nada do teste fica no banco
         con.close()

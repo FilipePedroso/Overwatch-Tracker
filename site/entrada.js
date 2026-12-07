@@ -115,7 +115,7 @@ conta.aoMudar((evento, sessao) => {
   // Sem await aqui dentro (recomendação do supabase-js): agenda o trabalho.
   setTimeout(() => {
     if (evento === "PASSWORD_RECOVERY" || (sessao && pedeNovaSenha && !appIniciado)) return telaEntrada("nova-senha");
-    if (evento === "SIGNED_OUT") { appIniciado = false; app.partidas = []; return telaEntrada("entrar"); }
+    if (evento === "SIGNED_OUT") { appIniciado = false; app.partidas = []; desconectarAoVivo(); return telaEntrada("entrar"); }
     if (sessao && (evento === "INITIAL_SESSION" || evento === "SIGNED_IN")) return abrirApp();
     if (!sessao && evento === "INITIAL_SESSION") {
       const erro = new URLSearchParams(location.search).get("error_description");

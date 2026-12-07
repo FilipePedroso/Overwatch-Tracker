@@ -57,6 +57,7 @@ class Servico:
 
     def _ao_parcial(self, parcial):
         self.parcial = parcial
+        self.nuvem.ao_vivo(parcial)  # site na segunda tela (Realtime)
 
     def _ao_registrar(self, r):
         with self.trava:

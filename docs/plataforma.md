@@ -357,7 +357,12 @@ dele).
       com DPAPI em `dados/sessao.bin`.
 - [x] Sincronizar as correções de volta para `retratos.py`.
 - [x] `owtracker/nuvem.json` gerado por `gerar_site.py` (precisa de `SITE_URL` no `.env`).
-- [ ] Supabase → Redirect URLs: `http://127.0.0.1:47815/**`.
+- [x] Supabase → Redirect URLs: `http://127.0.0.1:47815/**`.
+- [x] Ao vivo: tabela `ao_vivo` (migração 007) + Supabase Realtime. O capturador
+      grava a partida em andamento a cada Tab (no máximo a cada 2 s, pulso a cada
+      60 s) e o site mostra o cartão "AO VIVO" com os dois times no Dashboard. Um
+      gatilho em `partidas` avisa o site para recarregar a lista (sem F5).
+      Reserva: o site confere a cada 30 s se algo mudou.
 - [ ] Dados em `%LOCALAPPDATA%`.
 - [ ] Jogar algumas partidas de verdade, de ponta a ponta.
 

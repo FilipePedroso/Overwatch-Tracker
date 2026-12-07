@@ -62,6 +62,29 @@ async function lerPartidas() {
   return partidasCarregadas;
 }
 
+// "Assinatura" barata da lista (1 linha + contagem): muda quando uma partida
+// entra (enviada pelo capturador), muda ou sai. O site compara para saber se
+// precisa recarregar tudo.
+async function assinaturaDasPartidas() {
+  const { data, count, error } = await sb.from("partidas").select("atualizado_em", { count: "exact" })
+    .order("atualizado_em", { ascending: false }).limit(1);
+  if (error) throw new Error(mensagemDeErro(error));
+  return `${count}|${data[0]?.atualizado_em || ""}`;
+}
+
+// Partida em andamento (o capturador grava a cada Tab) e o aviso de que as
+// partidas mudaram. O Realtime entrega cada mudança da linha da conta.
+async function lerAoVivo() {
+  return await resultado(sb.from("ao_vivo").select("dados,partidas_em,atualizado_em").maybeSingle());
+}
+function assinarAoVivo(usuarioId, aoMudar, aoStatus) {
+  return sb.channel(`ao-vivo-${usuarioId}`)
+    .on("postgres_changes", { event: "*", schema: "public", table: "ao_vivo", filter: `usuario_id=eq.${usuarioId}` },
+      (msg) => aoMudar(msg.new && msg.new.usuario_id ? msg.new : null))
+    .subscribe((status) => aoStatus(status));
+}
+const largarCanal = (canal) => sb.removeChannel(canal);
+
 function lerInimigos() {
   // {partida_id: [heroi_id dos inimigos identificados]} (só partidas com algum).
   return Object.fromEntries(partidasCarregadas.filter((p) => p.inimigos?.length).map((p) => [p.id, p.inimigos]));

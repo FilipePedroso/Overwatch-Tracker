@@ -216,9 +216,121 @@ function tendencia(lista) {
 function blocoBoasVindas() {
   return `<section class="ocioso">
     <span class="ponto" style="background:var(--laranja)"></span>
-    <div><b>Sua conta ainda não tem partidas.</b> Em breve o capturador para Windows vai registrá-las sozinho enquanto você joga.
-    Por enquanto, use <a href="#/historico">+ Registrar partida</a> no histórico.</div>
+    <div><b>Sua conta ainda não tem partidas.</b> Abra o OW Tracker no PC e conecte esta conta: as partidas aparecem aqui sozinhas enquanto você joga.
+    Também dá para usar <a href="#/historico">+ Registrar partida</a> no histórico.</div>
   </section>`;
+}
+
+// ------------------------------------------------------------------ partida ao vivo
+
+// O capturador grava a partida em andamento a cada Tab (e reenvia a cada 60 s);
+// sem notícia há mais que isso, o PC fechou no meio: não mostra.
+const AO_VIVO_VALIDADE = 3 * 60_000;
+let canalAoVivo = null;
+
+function partidaAoVivo() {
+  const a = app.aoVivo;
+  if (!a?.dados || Date.now() - new Date(a.atualizado_em) > AO_VIVO_VALIDADE) return null;
+  return a.dados;
+}
+
+function aplicarAoVivo(linha) {
+  const anterior = app.aoVivo;
+  app.aoVivo = linha;
+  // partida nova/alterada/apagada (aqui, no PC ou em outro aparelho): recarrega a lista
+  if (anterior && linha?.partidas_em && linha.partidas_em !== anterior.partidas_em) verificarNovidades();
+  redesenharAoVivo();
+}
+
+function redesenharAoVivo() {
+  const slot = document.getElementById("slot-ao-vivo");
+  if (slot) slot.innerHTML = blocoAoVivo();
+}
+
+function conectarAoVivo(usuarioId) {
+  if (canalAoVivo) return;
+  const ler = () => lerAoVivo().then(aplicarAoVivo).catch(() => {});
+  // a cada (re)conexão lê a linha: pega o que mudou enquanto estava desconectado
+  canalAoVivo = assinarAoVivo(usuarioId, aplicarAoVivo, (status) => { if (status === "SUBSCRIBED") ler(); });
+}
+
+function desconectarAoVivo() {
+  if (canalAoVivo) largarCanal(canalAoVivo);
+  canalAoVivo = null;
+  app.aoVivo = null;
+}
+
+function blocoAoVivo() {
+  const p = partidaAoVivo();
+  if (!p) {
+    if (!app.partidas.length) return "";
+    return `<section class="ocioso">
+      <span class="ponto" style="background:var(--texto-3)"></span>
+      <div><b>Nenhuma partida em andamento.</b> Com o OW Tracker aberto no PC, a partida aparece aqui ao vivo e é atualizada a cada Tab.</div>
+    </section>`;
+  }
+  const h = app.ref.heroiNome[normalizar(p.heroi)], m = app.ref.mapaNome[normalizar(p.mapa)];
+  const modo = m ? app.ref.modo[m.modo] : null, f = h ? app.ref.funcao[h.funcao] : null, s = h ? app.ref.sub[h.subfuncao] : null;
+  const v = (c) => (p.placar && p.placar[c] !== undefined && p.placar[c] !== null ? fmt(p.placar[c]) : "—");
+  const temPlacar = p.placar && Object.keys(p.placar).length;
+  return `<section class="ao-vivo">
+    ${m ? `<img class="fundo" src="${m.imagem}" alt="">` : ""}
+    ${h ? `<img class="retrato-grande" src="${h.retrato}" alt="">` : `<div class="retrato-grande"></div>`}
+    <div>
+      <div class="selo-vivo"><span class="ponto"></span>AO VIVO</div>
+      <h2>${esc(h ? h.nome : p.heroi || "Herói?")}</h2>
+      <div class="detalhes">
+        <span>${modo ? `<img src="${modo.icone}" alt="">` : ""}${esc(m ? `${m.nome} · ${modo ? modo.nome : ""}` : p.mapa || "Mapa?")}</span>
+        ${f ? `<span><img src="${f.icone}" alt="">${esc(f.nome)}${s ? ` · ${esc(s.nome)}` : ""}</span>` : ""}
+        ${p.modo ? `<span>${esc(p.modo)}</span>` : ""}
+      </div>
+      ${usosAoVivo(p.habilidades)}
+    </div>
+    <div class="placar-vivo">
+      <div><div class="numero">${v("eliminacoes")}</div><small>Elim.</small></div>
+      <div><div class="numero">${v("assistencias")}</div><small>Assist.</small></div>
+      <div><div class="numero">${v("mortes")}</div><small>Mortes</small></div>
+      <div><div class="numero">${v("dano")}</div><small>Dano</small></div>
+      <div><div class="numero">${v("cura")}</div><small>Cura</small></div>
+      <div><div class="numero">${v("mitigado")}</div><small>Mitigado</small></div>
+    </div>
+    <div class="rodape"><span>${temPlacar ? `Placar do último Tab · atualizado ${haQuanto(app.aoVivo.atualizado_em)}` : "Aperte Tab durante a partida para ver o placar aqui"}</span></div>
+  </section>
+  ${p.times ? `<div class="times">${painelTimeAoVivo("Seu time", "aliados", p.times.aliados || [])}${painelTimeAoVivo("Time inimigo", "inimigos", p.times.inimigos || [])}</div>` : ""}`;
+}
+
+function usosAoVivo(lista) {
+  // Contadores no cartão da partida em andamento (herói atual primeiro).
+  if (!lista?.length) return "";
+  return `<div class="usos-vivo">${lista.map((u) => {
+    const h = app.ref.heroi[u.heroi_id];
+    if (!h) return "";
+    const a = habilidadeDe(h, u.habilidade_id);
+    return `<span title="${esc(`${h.nome}: ${a.nome}`)}">${a.icone ? `<img src="${a.icone}" alt="">` : ""}<b>${u.usos}</b></span>`;
+  }).join("")}</div>`;
+}
+
+function painelTimeAoVivo(titulo, time, lista) {
+  // Igual ao da página da partida, só para ver (a correção é feita depois, na partida gravada).
+  const soma = (c) => lista.reduce((t, j) => t + (j[c] || 0), 0);
+  return `<section class="painel time ${time}">
+    <header><h2>${titulo}</h2><small>E ${soma("eliminacoes")} · M ${soma("mortes")} · Dano ${fmt(soma("dano"))} · Cura ${fmt(soma("cura"))}</small></header>
+    <div class="jogadores">
+      <div class="jogador cabecalho"><span></span><span></span><span>E</span><span>A</span><span>M</span><span>Dano</span><span>Cura</span><span>Mit.</span></div>
+      ${lista.map((j) => {
+        const h = app.ref.heroi[j.heroi_id];
+        const f = app.ref.funcao[h ? h.funcao : ["tank", "damage", "damage", "support", "support"][j.posicao]];
+        return `<div class="jogador ${j.voce ? "voce" : ""}">
+          ${h ? `<img class="retrato" src="${h.retrato}" alt="">` : `<div class="retrato"></div>`}
+          <div class="quem">
+            <div class="linha-heroi">${f ? `<img src="${f.icone}" alt="">` : ""}<b class="heroi-vivo">${esc(h ? h.nome : "Não identificado")}</b></div>
+            <div class="linha-nome"><small>${esc(j.nome || "—")}</small></div>
+          </div>
+          ${["eliminacoes", "assistencias", "mortes"].map((c) => `<b>${j[c] ?? "—"}</b>`).join("")}
+          ${["dano", "cura", "mitigado"].map((c) => `<b>${fmt(j[c])}</b>`).join("")}
+        </div>`;
+      }).join("")}
+    </div></section>`;
 }
 
 // ------------------------------------------------------------------ linha do tempo (winrate diário)
@@ -310,6 +422,7 @@ function paginaDashboard() {
   <div class="topo"><div><h1>Dashboard</h1>
     <div class="sub">${app.partidas.length ? `Última partida registrada ${haQuanto(app.partidas[0].data_hora)}` : "Nenhuma partida registrada ainda"}</div></div>
     ${filtrosHtml()}</div>
+  <div id="slot-ao-vivo" class="slot-ao-vivo">${blocoAoVivo()}</div>
   ${app.partidas.length ? "" : blocoBoasVindas()}
   <section class="kpis">
     <div class="painel kpi winrate">${anel(t)}
@@ -1060,8 +1173,29 @@ function desenharLateral() {
     ? `${ultimo ? `<img src="${ultimo.retrato}" alt="">` : ""}<div><b>${esc(u.apelido)}</b><small>${esc(u.battletag || u.email || "")}</small></div>` : "";
 }
 
+// Partidas novas chegam do capturador enquanto o site está aberto: confere a
+// cada 30 s (só com a aba visível) e quando a aba volta a ficar visível.
+const INTERVALO_NOVIDADES = 30_000;
+let assinaturaAtual = null;
+
+async function verificarNovidades() {
+  if (document.hidden || !app.usuario || !app.catalogo) return;
+  const ativo = document.activeElement;
+  const digitando = ativo && /^(INPUT|TEXTAREA|SELECT)$/.test(ativo.tagName) && ativo.id !== "busca";
+  if (digitando || !document.getElementById("modal").hidden) return;  // não atrapalha quem está editando
+  try {
+    const assinatura = await assinaturaDasPartidas();
+    if (assinaturaAtual !== null && assinatura !== assinaturaAtual) await recarregarPartidas();
+    else assinaturaAtual = assinatura;
+  } catch { /* sem internet: tenta de novo na próxima */ }
+}
+setInterval(() => { verificarNovidades(); redesenharAoVivo(); }, INTERVALO_NOVIDADES);  // redesenhar: some se ficar velha
+document.addEventListener("visibilitychange", () => { if (!document.hidden) verificarNovidades(); });
+
 async function recarregarPartidas() {
   try {
+    // A assinatura vem antes da lista: o que mudar no meio aparece na próxima checagem.
+    assinaturaAtual = await assinaturaDasPartidas().catch(() => null);
     app.partidas = await api.ler("/api/partidas");
   } catch (erro) {
     mostrarToast(erro.message);
@@ -1083,4 +1217,5 @@ async function iniciar(usuario) {
     indexar();
   }
   await recarregarPartidas();
+  conectarAoVivo(usuario.id);
 }
