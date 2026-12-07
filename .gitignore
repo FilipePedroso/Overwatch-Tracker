@@ -7,3 +7,8 @@ ferramentas/.cache/
 owtracker/referencia/assets/
 # configurações locais do Claude Code
 .claude/
+# segredos locais (Supabase etc.)
+.env
+.env.*
+!.env.example
+env.txt
