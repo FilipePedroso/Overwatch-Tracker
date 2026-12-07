@@ -6,42 +6,40 @@ resultado), com histórico e winrate por herói, mapa e modo.
 - **Automático**: lê a tela do jogo e registra quando aparece VITÓRIA/DERROTA/EMPATE.
 - **Funciona em tela cheia exclusiva** e em qualquer resolução (detectada a cada leitura).
 - **Zero dependências**: só Python 3.10+. Captura, OCR e atalhos usam APIs do próprio Windows.
-- **Leve**: o registro roda em segundo plano (~31 MB de RAM, ~0% de CPU fora do
-  jogo, prioridade abaixo do normal). A janela só abre quando você quer, e
-  fechá-la não para o registro.
+- **Leve**: roda em segundo plano (prioridade abaixo do normal), no ícone perto
+  do relógio do Windows. Toda a interface fica no **site** da plataforma.
 - **Seguro para a conta**: só vê a tela, como o OBS. Nunca lê a memória do jogo,
   não injeta nada, não aperta teclas e não mexe nos arquivos do Overwatch.
 
 ## Como usar
 
-Dê dois cliques em `OW Tracker.pyw` (ou `python -m owtracker`) e jogue.
-Em **Ajustes**, ligue *Iniciar com o Windows* para nunca precisar abrir o app.
-Com *Abrir com o Overwatch* (ligado por padrão), a janela do app abre sozinha
-quando o jogo abre, atrás dele, sem tirar o foco do jogo. Para isso o app
-precisa estar rodando em segundo plano (*Iniciar com o Windows*).
+1. Crie a sua conta no site da plataforma.
+2. Dê dois cliques em `OW Tracker.pyw` (ou `python -m owtracker`). Na primeira vez
+   abre a página **Conectar este PC**: entre com Discord ou e-mail e senha.
+3. Jogue. Cada partida aparece num aviso do Windows e vai para a sua conta.
 
-- **Dashboard**: partida em andamento (atualiza a cada Tab), winrate, médias,
-  partidas recentes, desempenho por função, subfunção e modo de mapa.
-- **Histórico**: todas as partidas; clique numa para corrigir ou apagar, e use
-  *+ Registrar partida* para uma que o automático não pegou.
-- **Heróis**: os 54 heróis com suas estatísticas; clique para ver habilidades,
-  vantagens e suas partidas com ele.
-- **Mapas**: os 30 mapas agrupados por modo, com seu winrate.
-- `Ctrl+Shift+O` abre a janela (funciona dentro do jogo). Para encerrar o registro
-  de vez: **Ajustes → Sair**.
+Sem internet ou sem conta conectada, as partidas ficam numa fila local
+(`dados/partidas.db`) e são enviadas depois. Heróis corrigidos no site voltam
+para o PC e ensinam a biblioteca de retratos.
+
+Ícone na bandeja: abrir o site, resultado de uma partida que não foi lido,
+*Iniciar com o Windows*, conectar/desconectar a conta e **Sair**.
+`Ctrl+Shift+O` abre o site (funciona dentro do jogo).
 
 ### Como o app é montado
 
 ```
-OW Tracker.pyw ─► serviço em segundo plano (Python, sem dependências)
+OW Tracker.pyw ─► capturador em segundo plano (Python, sem dependências)
                    ├─ monitor: captura + OCR + detector (lê o jogo)
-                   ├─ banco SQLite (dados/partidas.db)
-                   └─ servidor local 127.0.0.1:47815 (página + API JSON)
-                  janela: Edge em modo aplicativo (sem abas/barra), abre sob demanda
+                   ├─ banco SQLite (dados/partidas.db): fila de envio
+                   ├─ nuvem: envia para o Supabase e puxa as correções do site
+                   ├─ bandeja: ícone, menu e avisos do Windows
+                   └─ servidor local 127.0.0.1:47815 (só a página de conectar)
+site/ (Cloudflare) ─► interface: dashboard, histórico, heróis, mapas, conta
 ```
 
-Para mexer na interface sem tocar nos seus dados:
-`python ferramentas/interface_demo.py` (usa uma cópia do banco, sem o monitor).
+`owtracker/nuvem.json` (endereço do Supabase, chave pública e do site) é gerado
+por `python ferramentas/gerar_site.py` a partir do `.env`.
 
 ## Como a detecção funciona
 
@@ -64,8 +62,6 @@ só com o Overwatch em primeiro plano:
   - A sua linha (E, A, M, Dano, Cura, Mitigado) é achada pela cor (tem destaque) e
     ganha uma leitura extra ampliada. Quando a partida termina, os números do
     **último Tab aberto** são gravados junto com ela. Coluna não lida fica vazia.
-  - Durante a partida, ela aparece em azul no topo do Histórico ("em andamento"),
-    atualizada a cada Tab.
   - **Os dois times**: o Tab também é lido por inteiro (no máximo a cada 2,5 s):
     os números dos 10 jogadores, o retrato de cada um e o nome. Clique numa partida
     no Histórico para ver aliados e inimigos. O placar não escreve o herói, então
@@ -89,7 +85,7 @@ só com o Overwatch em primeiro plano:
     os dígitos, reconhece o "1" pela forma e aprende os outros com os números que o
     OCR acerta (modelos em `dados/digitos.json`).
 - A tela pós-partida de votos ("DERROTA | ILIOS | TEMPO DA PARTIDA") também confirma o resultado.
-- O seu nome no jogo fica em **Ajustes**. Se ficar vazio, o app aprende sozinho:
+- O seu nome no jogo vem da BattleTag da página **Conta** do site. Se ficar vazia, o app aprende sozinho:
   é o nome que fala em várias partidas (os colegas mudam, você não).
 - Falas de inimigos aparecem só como "[HAZARD]" e são ignoradas.
 - Telas com vários mapas ou modos (menu Jogar, votação de mapa) não contam.
@@ -186,7 +182,7 @@ Para calibrar com as telas reais do jogo, o app guarda:
 - `dados/diagnostico.log`: o texto lido em cada tela;
 - `capturas/diagnostico/`: alguns prints reduzidos (no máximo 300, os antigos são apagados).
 
-Pode desligar em **Ajustes** quando a detecção estiver redonda.
+Liga e desliga no menu do ícone da bandeja (*Diagnóstico*).
 
 ## Referência do jogo (heróis, habilidades, mapas, modos)
 
@@ -216,11 +212,12 @@ python ferramentas/baixar_assets.py        # ícones e imagens (~26 MB, uso pess
 
 ```
 owtracker/
-  app.py       ponto de entrada: sobe o serviço, o servidor e abre a janela
-  servico.py   liga o monitor ao banco; estado consultado pela interface
-  servidor.py  servidor local (127.0.0.1) com a página e a API JSON
-  sistema.py   Windows: abrir a janela (Edge), iniciar com o sistema
-  web/         interface (index.html, estilo.css, app.js)
+  app.py       ponto de entrada: sobe o serviço, a bandeja e o servidor local
+  servico.py   liga o monitor ao banco (fila) e à nuvem; estado da bandeja
+  nuvem.py     conta da plataforma: login, envio das partidas, correções do site
+  bandeja.py   ícone perto do relógio, menu e avisos do Windows
+  servidor.py  servidor local (127.0.0.1): página para conectar a conta
+  sistema.py   Windows: iniciar com o sistema
   monitor.py   thread do modo automático + diagnóstico
   detector.py  regras: mapa, herói, modo e fim de partida
   captura.py   captura DXGI (tela cheia) com reserva GDI; acha a janela do jogo
@@ -233,7 +230,7 @@ owtracker/
   com.py       mini camada para chamar COM/WinRT
   imagem.py    recorte e redução de imagens
   janelas.py   atalhos globais, captura GDI, encoder PNG
-  banco.py     SQLite e estatísticas
+  banco.py     SQLite: fila local das partidas e o que o detector aprendeu
   catalogo.py  referência do jogo (lê referencia/*.json e cria as tabelas)
   dados.py     listas da interface/detector (vêm do catálogo)
   referencia/  catálogo em JSON (+ assets/ com as imagens, fora do git)

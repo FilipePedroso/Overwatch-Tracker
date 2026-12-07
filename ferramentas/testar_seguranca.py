@@ -113,6 +113,9 @@ def main():
         cur.execute("select heroi_id, heroi_anterior, fonte from public.jogadores_partida "
                     "where time = 'inimigos' and posicao = 2")
         checar("A corrige um jogador", cur.fetchone() == ("winston", "reinhardt", "corrigido"))
+        cur.execute("select public.enviar_partida(%s)", (json.dumps(PARTIDA),))
+        cur.execute("select heroi_id, fonte from public.jogadores_partida where time = 'inimigos' and posicao = 2")
+        checar("reenvio não desfaz a correção", cur.fetchone() == ("winston", "corrigido"))
         checar("herói inexistente é recusado",
                recusado(cur, "select public.corrigir_jogador(%s, 'inimigos', 2, 'nao-existe')", (pid,)))
 

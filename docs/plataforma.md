@@ -348,10 +348,16 @@ dele).
 - [ ] Olhar o dashboard do site ao lado do app local (`app-local`).
 
 ### Fase 4: Capturador
-- [ ] `nuvem.py` + fila no `banco.py`.
-- [ ] Ícone na bandeja + avisos. Tirar a janela do Edge e o `web/`.
-- [ ] Página "Conectar PC" no site + rota de retorno no capturador.
-- [ ] Sincronizar as correções de volta para `retratos.py`.
+- [x] `nuvem.py` + fila no `banco.py` (`id_cliente`, `enviada_em`; as partidas
+      já migradas são reconhecidas e não são reenviadas).
+- [x] Ícone na bandeja + avisos (`bandeja.py`). Saíram a janela do Edge, o `web/`
+      e `ferramentas/interface_demo.py`.
+- [x] Página "Conectar este PC" no próprio capturador (127.0.0.1:47815/conectar):
+      Discord (PKCE, sessão própria do PC) ou e-mail e senha. Sessão guardada
+      com DPAPI em `dados/sessao.bin`.
+- [x] Sincronizar as correções de volta para `retratos.py`.
+- [x] `owtracker/nuvem.json` gerado por `gerar_site.py` (precisa de `SITE_URL` no `.env`).
+- [ ] Supabase → Redirect URLs: `http://127.0.0.1:47815/**`.
 - [ ] Dados em `%LOCALAPPDATA%`.
 - [ ] Jogar algumas partidas de verdade, de ponta a ponta.
 

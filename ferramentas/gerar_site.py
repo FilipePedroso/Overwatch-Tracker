@@ -2,8 +2,8 @@
 
 - site/catalogo.json: o mesmo catálogo que a interface local recebe em
   /api/catalogo (servico.catalogo_web), com as URLs originais das imagens.
-- site/config.js: URL do projeto Supabase e a chave pública (publishable/anon)
-  lidas do .env. A chave pública pode ir para o site: quem protege os dados é o
+- site/config.js e owtracker/nuvem.json (capturador): URL do projeto Supabase,
+  a chave pública (publishable/anon) e o endereço do site (SITE_URL), lidos do .env. A chave pública pode ir para o site: quem protege os dados é o
   RLS do banco. A service_role nunca entra aqui.
 
 Uso:  python ferramentas/gerar_site.py
@@ -74,6 +74,12 @@ def gerar_config():
     destino.write_text(
         "// Gerado por ferramentas/gerar_site.py. Chave pública (publishable): pode ficar no site.\n"
         f"window.CONFIG = {json.dumps({'url': url, 'chave': chave}, indent=2)};\n", "utf-8")
+    print(f"{destino.relative_to(RAIZ)}: ok")
+    site = env.get("SITE_URL", "").rstrip("/")
+    if not site:
+        print("aviso: SITE_URL vazio no .env (o capturador não terá o botão Abrir o site)")
+    destino = RAIZ / "owtracker" / "nuvem.json"
+    destino.write_text(json.dumps({"url": url, "chave": chave, "site": site and site + "/"}, indent=2) + chr(10), "utf-8")
     print(f"{destino.relative_to(RAIZ)}: ok")
 
 

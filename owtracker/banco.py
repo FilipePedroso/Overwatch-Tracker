@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -9,6 +10,8 @@ from . import catalogo, janelas
 
 PASTA_DADOS = Path(__file__).resolve().parent.parent / "dados"
 ARQUIVO_BANCO = PASTA_DADOS / "partidas.db"
+# id_cliente das partidas anteriores ao envio para a plataforma (o mesmo da migração).
+ESPACO_IDS = uuid.uuid5(uuid.NAMESPACE_URL, "owtracker/partida-local")
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS partidas (
@@ -110,6 +113,16 @@ class Banco:
             for coluna in ("heroi_id", "mapa_id"):
                 if coluna not in existentes:
                     self.con.execute(f"ALTER TABLE partidas ADD COLUMN {coluna} TEXT")
+            # Envio para a plataforma (ver nuvem.py): id fixo da partida lá e
+            # quando ela foi enviada (NULL = ainda falta enviar, ou mudou depois).
+            for coluna in ("id_cliente", "enviada_em"):
+                if coluna not in existentes:
+                    self.con.execute(f"ALTER TABLE partidas ADD COLUMN {coluna} TEXT")
+            # Partidas antigas: o mesmo id que a migração (ferramentas/migrar_para_nuvem.py) usou.
+            for (id_,) in self.con.execute("SELECT id FROM partidas WHERE id_cliente IS NULL").fetchall():
+                self.con.execute("UPDATE partidas SET id_cliente = ? WHERE id = ?",
+                                 (str(uuid.uuid5(ESPACO_IDS, str(id_))), id_))
+            self.con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_partidas_cliente ON partidas (id_cliente)")
             de_jogadores = {linha["name"] for linha in self.con.execute("PRAGMA table_info(jogadores)")}
             for coluna in ("vantagens", "simbolos"):
                 if coluna not in de_jogadores:
@@ -131,10 +144,10 @@ class Banco:
         with self.con:
             cur = self.con.execute(
                 "INSERT INTO partidas (data_hora, heroi, mapa, modo, resultado, origem, observacao, "
-                + ", ".join(COLUNAS_PLACAR) + ", heroi_id, mapa_id)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                + ", ".join(COLUNAS_PLACAR) + ", heroi_id, mapa_id, id_cliente)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (agora, heroi, mapa, modo, resultado, origem, observacao, *valores,
-                 *_ids(heroi, mapa)),
+                 *_ids(heroi, mapa), str(uuid.uuid4())),
             )
         return cur.lastrowid
 
@@ -417,8 +430,90 @@ class Banco:
             "SELECT * FROM partidas ORDER BY id DESC LIMIT 1"
         ).fetchone()
 
+    # ------------------------------------------------------------ envio para a plataforma (nuvem.py)
+
+    def marcar_para_envio(self, id_partida):
+        """A partida mudou (ex.: Tab depois do fim): enviar de novo."""
+        with self.con:
+            self.con.execute("UPDATE partidas SET enviada_em = NULL WHERE id = ?", (id_partida,))
+
+    def marcar_enviada(self, id_partida, quando):
+        with self.con:
+            self.con.execute("UPDATE partidas SET enviada_em = ? WHERE id = ?", (quando, id_partida))
+
+    def marcar_enviadas(self, ids_cliente, quando):
+        """Partidas que a conta já tem (ex.: migradas antes): não reenviar."""
+        with self.con:
+            self.con.executemany("UPDATE partidas SET enviada_em = ? WHERE id_cliente = ? AND enviada_em IS NULL",
+                                 [(quando, i) for i in ids_cliente])
+
+    def para_enviar(self, limite=20):
+        return [r[0] for r in self.con.execute(
+            "SELECT id FROM partidas WHERE enviada_em IS NULL ORDER BY data_hora LIMIT ?", (limite,))]
+
+    def quantas_para_enviar(self):
+        return self.con.execute("SELECT COUNT(*) FROM partidas WHERE enviada_em IS NULL").fetchone()[0]
+
+    def id_por_cliente(self, id_cliente):
+        linha = self.con.execute("SELECT id FROM partidas WHERE id_cliente = ?", (id_cliente,)).fetchone()
+        return linha[0] if linha else None
+
+    def exportar(self, id_partida):
+        """A partida no formato de enviar_partida() (supabase/migrations/..._funcoes.sql),
+        e os retratos (PNG) dos jogadores não identificados: (dados, {(time, posição): png})."""
+        p = self.obter(id_partida)
+        if p is None:
+            return None, {}
+        inicio = datetime.fromisoformat(p["data_hora"])
+        if inicio.tzinfo is None:
+            inicio = inicio.astimezone()  # hora local do Windows -> com fuso
+        dados = {
+            "id_cliente": p["id_cliente"], "inicio": inicio.isoformat(),
+            "heroi_id": p["heroi_id"], "heroi_nome": p["heroi"],
+            "mapa_id": p["mapa_id"], "mapa_nome": p["mapa"],
+            "fila": FILA_NUVEM.get(p["modo"]), "resultado": RESULTADO_NUVEM[p["resultado"]],
+            "origem": p["origem"] if p["origem"] in ("auto", "manual") else "manual",
+            "observacao": p["observacao"] or "",
+            **{c: p[c] for c in COLUNAS_PLACAR},
+        }
+        retratos_png = {}
+        jogadores = []
+        for j in self.con.execute("SELECT * FROM jogadores WHERE partida_id = ? ORDER BY time, posicao",
+                                  (id_partida,)):
+            jogadores.append({
+                "time": j["time"], "posicao": j["posicao"], "voce": bool(j["voce"]),
+                "heroi_id": j["heroi_id"], "fonte": j["fonte"], "nome": j["nome"],
+                **{c: j[c] for c in COLUNAS_PLACAR},
+                "vantagens": _json(j["vantagens"]), "simbolos": _json(j["simbolos"]), "vetor": _json(j["vetor"]),
+            })
+            if not j["heroi_id"] and j["retrato"]:
+                retratos_png[(j["time"], j["posicao"])] = j["retrato"]
+        dados["jogadores"] = jogadores
+        dados["herois"] = [{"heroi_id": r[0], "segundos": r[1]} for r in self.con.execute(
+            "SELECT heroi_id, segundos FROM herois_partida WHERE partida_id = ? ORDER BY ordem", (id_partida,))]
+        dados["habilidades"] = [dict(r) for r in self.con.execute(
+            "SELECT heroi_id, habilidade_id, usos FROM habilidades_partida WHERE partida_id = ?", (id_partida,))]
+        dados["estatisticas"] = [dict(r) for r in self.con.execute(
+            "SELECT heroi_id, chave, valor FROM estatisticas_partida WHERE partida_id = ?", (id_partida,))]
+        herois = {e["heroi_id"] for e in dados["estatisticas"]}
+        dados["estatistica_def"] = [
+            {"heroi_id": h, **d} for h, lista in self.definicoes_estatisticas().items() if h in herois for d in lista]
+        return dados, retratos_png
+
+
 
 def taxa_vitoria(vitorias, derrotas):
     """Winrate ignorando empates, como o próprio jogo faz."""
     decididas = vitorias + derrotas
     return (vitorias / decididas * 100) if decididas else 0.0
+
+# Valores do app local -> valores da plataforma.
+FILA_NUVEM = {"Competitivo": "competitiva", "Partida Rápida": "rapida"}
+RESULTADO_NUVEM = {"Vitória": "vitoria", "Derrota": "derrota", "Empate": "empate"}
+
+
+def _json(texto):
+    try:
+        return json.loads(texto) if texto else None
+    except ValueError:
+        return None
