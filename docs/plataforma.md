@@ -220,8 +220,11 @@ Mesmo esquema do `gh auth login`:
 ## 6. Migração dos meus dados
 
 `ferramentas/migrar_para_nuvem.py`:
-1. Faz login pelo mesmo fluxo do capturador (4.2), com a minha conta. **Não usa
-   a chave `service_role`.**
+1. Conecta direto no Postgres com a senha do banco (`.env`, só o dono do
+   projeto tem) e age como a conta escolhida (`auth.uid()` = ela), gravando
+   por `enviar_partida`. **Não usa a chave `service_role`.** Para outros
+   usuários do app local, a importação vai entrar no capturador (fase 4),
+   com o login normal.
 2. Lê `dados/partidas.db` (somente leitura; antes, faz uma cópia `.bak`).
 3. Para cada partida, monta o JSON e chama `enviar_partida`, com o `id_cliente`
    derivado do id local (UUID v5). Rodar de novo não duplica.
@@ -331,10 +334,18 @@ dele).
 - [ ] Criar a minha conta e ver o site vazio funcionando.
 
 ### Fase 3: Meus dados no site
-- [ ] `migrar_para_nuvem.py` (login, envio idempotente, conversões, retratos).
-- [ ] Rodar com a minha conta e conferir as contagens.
-- [ ] Comparar o dashboard do site com o do app local (`app-local`): os mesmos
-      números.
+- [x] `ferramentas/migrar_para_nuvem.py`:
+  - conecta com a senha do banco (`.env`) e grava por `enviar_partida`,
+    agindo como a conta escolhida (RLS valendo), numa transação;
+  - `--simular` confere tudo e desfaz;
+  - rodar de novo não duplica.
+- [x] Migrado para a minha conta (Discord), conferido tabela por tabela:
+  - partidas 276, jogadores 2.590, herois_partida 379,
+    habilidades_partida 1.190, estatisticas_partida 2.548;
+  - mesmos totais de dano e eliminações por resultado e mesmo período.
+- [ ] Retratos não identificados (PNG) não subiram: o capturador da fase 4
+      sobe esses arquivos.
+- [ ] Olhar o dashboard do site ao lado do app local (`app-local`).
 
 ### Fase 4: Capturador
 - [ ] `nuvem.py` + fila no `banco.py`.
