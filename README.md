@@ -67,12 +67,25 @@ só com o Overwatch em primeiro plano:
   - **Os dois times**: o Tab também é lido por inteiro (no máximo a cada 2,5 s):
     os números dos 10 jogadores, o retrato de cada um e o nome. Clique numa partida
     no Histórico para ver aliados e inimigos. O placar não escreve o herói, então
-    ele é identificado (`retratos.py`) por: você e aliados que falaram nas legendas;
-    biblioteca de retratos aprendida (o mesmo herói com a mesma skin tem sempre o
-    mesmo retrato); ícones de vantagem comparados pela forma, limitados à função da
-    linha. Herói errado/desconhecido: escolha o certo na página da partida e o app
-    aprende aquele retrato. Os nomes vêm da fonte estilizada e podem sair errados
-    (os confirmados pelas legendas são confiáveis).
+    ele é identificado (`retratos.py`), limitado à função da linha, por, em ordem:
+    ícones de vantagem comparados pela forma (não dependem de nada aprendido); na
+    sua linha, o herói do detector (mas um retrato que já mostra outro herói ganha:
+    o detector demora a notar uma troca); a biblioteca de retratos aprendida, só
+    com folga sobre o 2º herói mais parecido; aliados que falaram nas legendas
+    depois da última troca de retrato.
+    - O app lembra de cada linha durante a partida: retrato coberto (caveira de
+      quem morreu, selo da função piscando) não diz nada e vale o herói que a
+      linha já tinha; um retrato novo é troca de herói.
+    - A biblioteca só aprende no fim da partida, com o que se confirmou mais de
+      uma vez, e nunca um retrato quase igual ao de outro herói. Na primeira vez
+      com esta versão ela é refeita a partir do histórico (a antiga fica em
+      `dados/retratos_v1.json`).
+    - Herói errado/desconhecido: escolha o certo na página da partida e o app
+      aprende aquele retrato.
+    - Para medir uma mudança: `python ferramentas/avaliar_retratos.py` refaz 41
+      telas conferidas à mão (`ferramentas/rotulos_retratos.json`).
+    Os nomes vêm da fonte estilizada e podem sair errados (os confirmados pelas
+    legendas são confiáveis).
   - **Vantagens escolhidas** de cada jogador: com o herói conhecido, cada ícone é
     comparado só com as 4 vantagens dele (menor/maior) e aparece na página da partida.
   - Partida registrada sem os times? Se o diagnóstico salvou um print do Tab:

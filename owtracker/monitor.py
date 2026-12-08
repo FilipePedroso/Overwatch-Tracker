@@ -237,6 +237,8 @@ class Monitor(threading.Thread):
                     self._gravar_eventos(detector)
                     self.ao_registrar(registro)
                     self._salvar_aprendizado()
+                if any(v.startswith("Placar pós-fim") for v in vistos):
+                    self.biblioteca.salvar()  # o Tab depois do fim também ensina (só grava se mudou)
                 if any(v.startswith("Placar pós-fim") for v in vistos) and self.ao_corrigir_placar:
                     self.ao_corrigir_placar(detector.placar_pos_fim(), detector.times_pos_fim,
                                             detector.estatisticas_pos_fim())

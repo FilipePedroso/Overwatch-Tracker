@@ -207,6 +207,16 @@ class Banco:
             j["vantagens"] = json.loads(j["vantagens"] or "[]")
         return jogadores
 
+    def jogadores_para_retratos(self):
+        """Todos os jogadores gravados com retrato: para reconstruir a
+        biblioteca de retratos (ver retratos.reconstruir)."""
+        return [{"heroi_id": j["heroi_id"], "fonte": j["fonte"], "voce": bool(j["voce"]),
+                 "posicao": j["posicao"], "retrato": j["retrato"], "vetor": json.loads(j["vetor"] or "[]"),
+                 "simbolos": json.loads(j["simbolos"] or "[]")}
+                for j in self.con.execute(
+                    "SELECT heroi_id, fonte, voce, posicao, retrato, vetor, simbolos FROM jogadores "
+                    "WHERE retrato IS NOT NULL ORDER BY partida_id")]
+
     def definir_vantagens_jogador(self, id_partida, time, posicao, vantagens):
         with self.con:
             self.con.execute(

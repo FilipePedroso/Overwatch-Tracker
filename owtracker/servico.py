@@ -6,6 +6,7 @@ threads diferentes.
 """
 
 import logging
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -43,6 +44,28 @@ class Servico:
         if monitor:
             self.monitor.start()
         self.nuvem.iniciar()
+        if self.monitor.biblioteca.precisa_reconstruir:
+            threading.Thread(target=self._reconstruir_retratos, daemon=True, name="retratos").start()
+
+    def _reconstruir_retratos(self):
+        """A biblioteca de retratos está num formato antigo, aprendida sem as
+        proteções de agora (retratos cobertos, heróis parecidos): monta de novo
+        com o histórico de partidas, uma vez. A antiga fica guardada ao lado."""
+        biblioteca = self.monitor.biblioteca
+        try:
+            with self.trava:
+                jogadores = self.banco.jogadores_para_retratos()
+            novos = retratos.reconstruir(jogadores)
+            antiga = retratos.ARQUIVO_BIBLIOTECA
+            copia = antiga.with_name(f"retratos_v{biblioteca.versao}.json")
+            if antiga.exists() and not copia.exists():
+                shutil.copyfile(antiga, copia)
+            biblioteca.trocar_tudo(novos)
+            biblioteca.salvar()
+            log.info("biblioteca de retratos reconstruída: %d heróis, %d retratos (de %d jogadores)",
+                     len(novos), sum(map(len, novos.values())), len(jogadores))
+        except Exception:
+            log.exception("falha ao reconstruir a biblioteca de retratos")
 
     def parar(self):
         self.monitor.parar()
@@ -123,10 +146,12 @@ class Servico:
             heroi_antigo, _, vetor, simbolos = anterior
             if heroi_antigo == heroi_id:
                 return
-            if heroi_antigo:
+            if heroi_antigo and vetor:
                 biblioteca.esquecer(heroi_antigo, vetor)
-            if heroi_id:
-                biblioteca.aprender(heroi_id, vetor)
+            png = self.banco.retrato(id_partida, time_, posicao)
+            if heroi_id and vetor and not (png and retratos.png_coberto(png)):
+                # você corrigiu: vale mais que o que a biblioteca achava
+                biblioteca.aprender(heroi_id, vetor, forcar=True)
             biblioteca.salvar()
             self.banco.definir_vantagens_jogador(id_partida, time_, posicao,
                                                  retratos.nomear_vantagens(heroi_id, simbolos))

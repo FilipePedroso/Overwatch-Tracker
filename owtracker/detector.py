@@ -25,7 +25,7 @@ from . import catalogo, dados
 from .painel import ler_painel
 from .placar import ler_placar, ler_times, tela_do_placar
 from .habilidades import rastreaveis, suprema_pronta
-from .retratos import FUNCAO_POR_POSICAO, identificar, reconhecer_vantagens
+from .retratos import Rastreio
 
 TAMANHO_MIN_RESULTADO = 0.035  # altura mínima de VITÓRIA/DERROTA grande, em fração da tela
 ESPERA_POS_RESULTADO = 60      # s ignorando resultados depois de registrar
@@ -197,18 +197,6 @@ def parece_mapa_conhecido(nome):
     return any(similaridade(alvo, chave) >= 0.5 for chave in INDICE_MAPAS)
 
 
-class _SemAprender:
-    """A biblioteca de retratos só para consulta (aprender não faz nada)."""
-    def __init__(self, biblioteca):
-        self._biblioteca = biblioteca
-
-    def aprender(self, *args, **kwargs):
-        pass
-
-    def __getattr__(self, nome):
-        return getattr(self._biblioteca, nome)
-
-
 def _seus_valores(times):
     return next((j["valores"] for j in times["aliados"] if j["voce"]), {})
 
@@ -254,8 +242,10 @@ class Partida:
     mapa_visto_em: dict = field(default_factory=dict)          # mapa -> última vez no Tab
     outro_mapa_tab: Counter = field(default_factory=Counter)    # outro mapa visto no Tab (nova partida?)
     placar: "LeiturasPlacar" = field(default_factory=lambda: LeiturasPlacar())
-    times: dict = None                  # última leitura dos dois times no Tab
+    times: dict = None                  # última leitura dos dois times no Tab (como lida)
     times_em: float = float("-inf")
+    times_vistos: dict = None           # a mesma leitura com o herói de cada jogador
+    rastreio: Rastreio = field(default_factory=Rastreio)  # heróis de cada linha na partida
     tab_competitivo: bool = None  # None = Tab não visto; o cabeçalho diz se é Competitivo
     mapas_tab: Counter = field(default_factory=Counter)        # mapa lido no cabeçalho do Tab
     mapas_desconhecidos: Counter = field(default_factory=Counter)  # idem, fora do catálogo
@@ -429,7 +419,7 @@ class Detector:
         self.placar_registrado = {}    # placar gravado com a última partida
         self.pos_fim = LeiturasPlacar()  # Tabs abertos logo depois do resultado
         self.biblioteca = None           # retratos.Biblioteca (o monitor entrega)
-        self.contexto_fim = (None, {})   # herói e falas da partida que acabou
+        self.contexto_fim = (None, [], None)  # herói, falas e rastreio da partida que acabou
         self.times_pos_fim, self.times_pos_fim_em = None, float("-inf")
         self._times_ao_vivo = (None, None)  # (times_em, times resumidos) da partida em andamento
         self.eventos = deque(maxlen=5000)  # (instante, texto) para o registro de teclas
@@ -457,25 +447,18 @@ class Detector:
         return {"heroi": heroi, "mapa": p.mapa_final(),
                 "modo": p.modo_final(), "placar": p.placar.final(),
                 "habilidades": self._usos_da_partida(p),
-                "times": self._times_parciais(p, heroi)}
+                "times": self._times_parciais(p)}
 
-    def _times_parciais(self, p, heroi):
+    def _times_parciais(self, p):
         """Os dois times do último Tab, para o site ao vivo: nome, herói e
-        números de cada jogador. Identifica numa cópia e sem ensinar a
-        biblioteca (quem aprende é a identificação do fim da partida)."""
-        if not p.times:
+        números de cada jogador (o herói vem do rastreio, ver _rastrear)."""
+        if not p.times_vistos:
             return None
         if self._times_ao_vivo[0] == p.times_em:
             return self._times_ao_vivo[1]
-        copia = {time_: [{**j, "valores": dict(j["valores"])} for j in lista] for time_, lista in p.times.items()}
-        if self.biblioteca is not None:
-            try:
-                identificar(copia, heroi, _SemAprender(self.biblioteca), p.falas, self.nome_jogador)
-            except Exception:  # ao vivo é só para mostrar: nunca derruba a leitura
-                pass
         resumo = {time_: [{"posicao": j["posicao"], "voce": j["voce"], "nome": j.get("nome") or "",
                            "heroi_id": j.get("heroi_id"), **j["valores"]} for j in lista]
-                  for time_, lista in copia.items()}
+                  for time_, lista in p.times_vistos.items()}
         self._times_ao_vivo = (p.times_em, resumo)
         return resumo
 
@@ -574,21 +557,6 @@ class Detector:
             self._contar_aperto(p, heroi_id, tecla, quando)
         p.apertos_pendentes.clear()
 
-    def _heroi_na_sua_linha(self, times):
-        """Seu herói pela sua linha do Tab: (heroi_id, peso). O retrato já
-        conhecido confirma sozinho; as vantagens (podem errar) valem 1."""
-        for posicao, j in enumerate(times.get("aliados", [])):
-            if not j.get("voce"):
-                continue
-            funcao = FUNCAO_POR_POSICAO[posicao] if len(times["aliados"]) == 5 else None
-            if self.biblioteca is not None and j.get("vetor"):
-                heroi_id, _ = self.biblioteca.reconhecer(j["vetor"], funcao)
-                if heroi_id:
-                    return heroi_id, CONFIRMA_HEROI
-            heroi_id, _ = reconhecer_vantagens(j.get("vantagens", []), funcao)
-            return heroi_id, 1
-        return None, 0
-
     def _suprema(self, tela, agora):
         """Suprema usada: você apertou Q com a suprema pronta no HUD (vista
         nos últimos segundos) e depois ela deixou de estar pronta.
@@ -645,9 +613,11 @@ class Detector:
                     self.pos_fim.adicionar(placar, agora)
                     if agora - self.times_pos_fim_em >= INTERVALO_TIMES:
                         times = ler_times(linhas, largura, altura, tela)
-                        if times and coerente(_seus_valores(times), self.placar_pos_fim()):
-                            heroi, falas = self.contexto_fim
-                            self.times_pos_fim = self._identificar(times, heroi, falas, self.placar_pos_fim())
+                        heroi, falas, rastreio = self.contexto_fim
+                        if times and rastreio and coerente(_seus_valores(times), self.placar_pos_fim()):
+                            vistos = self._rastrear(rastreio, times, heroi, falas, agora, confirmado=True)
+                            rastreio.aprender(self.biblioteca)
+                            self.times_pos_fim = self._fechar_times(vistos, self.placar_pos_fim())
                             self.times_pos_fim_em = agora
                     if agora - self.painel_pos_fim_em >= INTERVALO_PAINEL:
                         self.painel_pos_fim_em = agora
@@ -738,12 +708,16 @@ class Detector:
             times = ler_times(linhas, largura, altura, tela)
             if times and coerente(_seus_valores(times), p.placar.final()):
                 p.times, p.times_em = times, agora
-                mensagens.append("Times lidos no Tab")
-                # O retrato da sua linha é só um indício fraco (a biblioteca já
-                # confundiu Rainha Junker com Roadhog): quem diz o herói é o painel.
-                heroi_id, peso = self._heroi_na_sua_linha(times)
-                if heroi_id:  # só informativo: não entra na linha do tempo
-                    mensagens.append(f"Seu herói no Tab: {heroi_id} (peso {peso})")
+                try:
+                    p.times_vistos = self._rastrear(p.rastreio, times, p.heroi_atual,
+                                                    self._falas_da_partida(p), agora)
+                except Exception as erro:  # nunca derruba o resto do Tab (painel, placar)
+                    mensagens.append(f"Times: erro ao identificar os heróis ({erro!r})")
+                else:
+                    # a sua linha do Tab é só informativa: quem diz o seu herói é o painel
+                    mensagens.append("Times lidos no Tab: " + " ".join(
+                        (j.get("heroi_id") or "?") + ("*" if j.get("coberto") else "")
+                        for time_ in ("aliados", "inimigos") for j in p.times_vistos[time_]))
         if agora - p.painel_em >= INTERVALO_PAINEL:
             p.painel_em = agora
             heroi_id, forte = self._painel(linhas, largura, altura, tela, p.estatisticas,
@@ -851,14 +825,22 @@ class Detector:
     def estatisticas_pos_fim(self):
         return self._estatisticas_finais(self.estat_pos_fim)
 
-    def _identificar(self, times, heroi, falas, placar):
-        """Heróis de cada linha (ver retratos.identificar). Na sua linha valem
-        os números do placar registrado (lidos com OCR extra)."""
+    def _rastrear(self, rastreio, times, heroi, falas, agora, registrar=True, confirmado=False):
+        """Herói de cada jogador neste Tab, com a memória da partida (ver
+        retratos.Rastreio). Devolve uma cópia de times."""
+        return rastreio.atualizar(times, heroi, self.biblioteca, falas, self.nome_jogador, agora,
+                                  registrar, confirmado)
+
+    @staticmethod
+    def _falas_da_partida(p):
+        return [(quando, nome, heroi) for quando, nome, heroi, _, _ in p.sinais_heroi]
+
+    @staticmethod
+    def _fechar_times(times, placar):
+        """Na sua linha valem os números do placar registrado (lidos com OCR extra)."""
         for j in times["aliados"]:
             if j["voce"]:
                 j["valores"] = {**j["valores"], **placar}
-        if self.biblioteca is not None:
-            identificar(times, heroi, self.biblioteca, falas, self.nome_jogador)
         return times
 
     # ------------------------------------------------------------ leituras
@@ -995,10 +977,18 @@ class Detector:
             # na sua linha do Tab está o herói daquele momento (pode ter trocado)
             no_tab = [x for x in linha_do_tempo if x["desde"] <= p.times_em]
             heroi_no_tab = nomes[no_tab[-1]["heroi_id"]] if no_tab else registro.heroi
-            registro.times = self._identificar(p.times, heroi_no_tab, p.falas, registro.placar)
+            try:
+                # relê o último Tab sabendo agora qual era o seu herói naquele momento
+                vistos = self._rastrear(p.rastreio, p.times, heroi_no_tab, self._falas_da_partida(p),
+                                        p.times_em, registrar=False, confirmado=True)
+                p.rastreio.aprender(self.biblioteca)
+            except Exception as erro:  # a partida é gravada mesmo assim
+                self._evento(agora, f"erro ao identificar os heróis do último Tab: {erro!r}")
+                vistos = p.times_vistos or p.times
+            registro.times = self._fechar_times(vistos, registro.placar)
         # o Tab depois do fim mostra o herói com que você terminou
         ultimo = nomes[linha_do_tempo[-1]["heroi_id"]] if linha_do_tempo else registro.heroi
-        self.contexto_fim = (ultimo, p.falas)
+        self.contexto_fim = (ultimo, self._falas_da_partida(p), p.rastreio)
         self.times_pos_fim, self.times_pos_fim_em = None, float("-inf")
         # Só conta quem falou de verdade (3+ vezes), não um nome lido errado uma vez.
         self.partidas_por_falante.update(

@@ -6,9 +6,14 @@ import zlib
 
 
 def ler_png(caminho):
-    """Lê um PNG de 8 bits (RGB, RGBA, cinza ou paleta). Retorna (largura,
-    altura, bytes RGBA). Lança ValueError para formatos não suportados."""
-    dados = open(caminho, "rb").read()
+    """Lê um PNG de 8 bits (RGB, RGBA, cinza ou paleta), de um arquivo ou já
+    em bytes. Retorna (largura, altura, bytes RGBA). Lança ValueError para
+    formatos não suportados."""
+    if isinstance(caminho, (bytes, bytearray)):
+        dados = bytes(caminho)
+    else:
+        with open(caminho, "rb") as arquivo:
+            dados = arquivo.read()
     if dados[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError("não é PNG")
     i, idat, paleta, transparencia = 8, b"", b"", b""

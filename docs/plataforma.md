@@ -363,6 +363,14 @@ dele).
       60 s) e o site mostra o cartão "AO VIVO" com os dois times no Dashboard. Um
       gatilho em `partidas` avisa o site para recarregar a lista (sem F5).
       Reserva: o site confere a cada 30 s se algo mudou.
+- [x] Heróis do placar mais confiáveis (`retratos.py`): retrato coberto (caveira,
+      selo piscando) ignorado, memória de cada linha durante a partida, vantagens
+      antes da biblioteca, biblioteca com folga e refeita sem os retratos errados,
+      aprendizado só no fim. Em 41 telas conferidas à mão
+      (`ferramentas/avaliar_retratos.py`): retratos visíveis 79,6% certos e 55
+      errados → 96,7% certos e 0 errados; retratos cobertos: antes 49 de 107
+      saíam com herói errado, agora os 70 de herói conhecido dão 61 certos,
+      0 errados e 9 sem herói.
 - [ ] Dados em `%LOCALAPPDATA%`.
 - [ ] Jogar algumas partidas de verdade, de ponta a ponta.
 
