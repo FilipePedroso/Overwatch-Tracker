@@ -384,6 +384,14 @@ dele).
       passa cada partida do `dados/partidas.db` pelas regras (chance pelas outras
       partidas): dicas ruins em partidas de 0–23% de vitória, boas em 67–95%;
       erro quadrático da chance 0,114 (chutar 50% dá 0,250).
+- [x] Vantagens e nomes do placar (`retratos.py`, `placar.py`): catálogo de
+      vantagens tirado das páginas oficiais (a wiki estava desatualizada: Ana,
+      Baptiste, Lifeweaver), 223 ícones oficiais, vaga maior (esquerda) e menor
+      (direita), comparação em tons de cinza. Em 326 ícones conferidos
+      (`ferramentas/avaliar_vantagens.py`): 282 → 322 nomeados, 0 errados; herói
+      pelos ícones 170 → 201 de 207 linhas, 0 errados. Nomes: o OCR acerta 1 de 36,
+      então só ficam o seu e os confirmados pelas legendas (nome parecido + mesmo
+      herói). Os nomes antigos do histórico não foram limpos.
 - [ ] Dados em `%LOCALAPPDATA%`.
 - [ ] Jogar algumas partidas de verdade, de ponta a ponta.
 

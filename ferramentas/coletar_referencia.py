@@ -79,10 +79,9 @@ PAISES_PT = {
     "is": "Islândia",
 }
 
-SECOES_HABILIDADE = {
-    "Passive Abilities": "passiva", "Weapons": "arma", "Special Abilities": "habilidade",
-    "Ultimate Ability": "suprema", "Minor Perks": "vantagem_menor", "Major perks": "vantagem_maior",
-    "Major Perks": "vantagem_maior",
+SECOES_HABILIDADE = {  # título da seção na wiki, em minúsculas ("Minor perks" e "Minor Perks")
+    "passive abilities": "passiva", "weapons": "arma", "special abilities": "habilidade",
+    "ultimate ability": "suprema", "minor perks": "vantagem_menor", "major perks": "vantagem_maior",
 }
 
 TECLAS_PT = {
@@ -254,6 +253,14 @@ def pagina_heroi(id_heroi, idioma):
     for (id_hab, nome, icone), (_, descricao) in zip(controles, textos):
         habilidades.append({"id": id_hab, "nome": html.unescape(nome),
                             "descricao": limpar_html(descricao), "icone_url": icone})
+    # Vantagens na ordem da página: menor 1 e 2, maior 1 e 2. O ícone é o do
+    # jogo atual (o da wiki às vezes é de uma versão antiga da vantagem).
+    vantagens = [{"tipo": "vantagem_menor" if tipo == "minor" else "vantagem_maior",
+                  "nome": html.unescape(nome).strip(), "descricao": limpar_html(descricao),
+                  "icone_url": icone}
+                 for tipo, icone, nome, descricao in re.findall(
+                     r'<div class="perk-details (?:left|right) (minor|major) \d">.*?<img alt="[^"]*" src="([^"]+)"/>'
+                     r'.*?<h3 slot="subheading">(.*?)</h3><div slot="description">(.*?)</div>', pagina, re.S)]
     return {
         "nome": html.unescape(re.search(r'<h2 slot="heading">(.*?)</h2>', cabecalho).group(1)),
         "descricao": limpar_html(re.search(r'<p slot="description">(.*?)</p>', cabecalho, re.S).group(1)),
@@ -263,6 +270,7 @@ def pagina_heroi(id_heroi, idioma):
                       "nome": html.unescape(subfuncao.group(3))} if subfuncao else None,
         "local": html.unescape(local.group(1)) if local else None,
         "habilidades": habilidades,
+        "vantagens": vantagens,
     }
 
 
@@ -288,7 +296,7 @@ def dados_wiki_heroi(nome_en):
         return atual
 
     for posicao, c in modelos(texto, ["Ability[ _]details"]):
-        tipo = SECOES_HABILIDADE.get(secao_em(posicao))
+        tipo = SECOES_HABILIDADE.get((secao_em(posicao) or "").lower())
         if not tipo or not c.get("ability_name"):
             continue
         habilidades.append({
@@ -341,6 +349,31 @@ def par_oficial(nome_en, oficiais_pt, oficiais_en, usadas):
     return None
 
 
+def juntar_vantagens(da_wiki, oficiais_pt, oficiais_en):
+    """As vantagens do jogo atual: as do site oficial (nome pt-BR, descrição e
+    ícone), com os detalhes da wiki quando ela tem a mesma vantagem. A wiki às
+    vezes ainda lista uma vantagem que saiu (Grogue da Ana) ou não tem uma nova;
+    sem o site oficial, ficam as da wiki. Ordem: menores e depois maiores."""
+    wiki = {chave(h["nome_en"]): h for h in da_wiki if h["tipo"].startswith("vantagem")}
+    if not oficiais_en:
+        oficiais_en = [{"tipo": h["tipo"], "nome": h["nome_en"], "descricao": None, "icone_url": None}
+                       for h in wiki.values()]
+    vantagens = []
+    for i, en in enumerate(oficiais_en):
+        pt = oficiais_pt[i] if len(oficiais_pt) == len(oficiais_en) else {}
+        w = wiki.get(chave(en["nome"]), {})
+        vantagens.append({
+            "id": slug(w.get("nome_en") or en["nome"]),
+            "nome": pt.get("nome"), "nome_en": en["nome"], "tipo": en["tipo"],
+            "descricao": pt.get("descricao"),
+            "descricao_en": w.get("descricao_en") or en["descricao"],
+            "tecla": w.get("tecla"), "recarga": w.get("recarga"), "duracao": w.get("duracao"),
+            "custo_suprema": w.get("custo_suprema"),
+            "icone_url": en["icone_url"], "imagem_wiki": w.get("imagem_wiki"),
+        })
+    return sorted(vantagens, key=lambda v: v["tipo"] != "vantagem_menor")
+
+
 def coletar_herois():
     lista = lista_oficial()
     print(f"{len(lista)} heróis no site oficial")
@@ -368,9 +401,12 @@ def coletar_herois():
         # Junta habilidades: oficiais (pt-BR + ícone) com detalhes da wiki (tipo, recarga...).
         oficiais_en = {h["id"]: h for h in en["habilidades"]}
         habilidades, usadas = [], set()
+        vantagens = juntar_vantagens(wk["habilidades"], pt["vantagens"], en["vantagens"])
+        imagens_wiki.update(v["imagem_wiki"] for v in vantagens)
         for h in wk["habilidades"]:
-            oficial = None if h["tipo"].startswith("vantagem") else \
-                par_oficial(h["nome_en"], pt["habilidades"], oficiais_en, usadas)
+            if h["tipo"].startswith("vantagem"):
+                continue  # vêm de juntar_vantagens
+            oficial = par_oficial(h["nome_en"], pt["habilidades"], oficiais_en, usadas)
             if oficial:
                 usadas.add(oficial["id"])
             imagens_wiki.add(h["imagem_wiki"])
@@ -395,6 +431,7 @@ def coletar_herois():
                     "descricao_en": en_h.get("descricao"), "tecla": None, "recarga": None,
                     "duracao": None, "custo_suprema": None,
                     "icone_url": oficial["icone_url"], "imagem_wiki": None})
+        habilidades += vantagens
 
         herois.append({
             "id": item["id"], "nome": pt["nome"], "nome_en": en["nome"],

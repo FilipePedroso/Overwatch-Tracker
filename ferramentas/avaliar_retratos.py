@@ -115,7 +115,11 @@ def comparar(jogadores, rotulos, placar, erros, onde):
 
 def main():
     modo = sys.argv[1] if len(sys.argv) > 1 else "reconstruida"
-    prints = sorted(p for p in (RAIZ / "capturas" / "diagnostico").glob("*_placar.png") if p.name[:19] in ROTULOS)
+    # o app apaga os prints antigos: os já lidos ficam no .cache e bastam
+    guardados = pickle.loads(CACHE.read_bytes()) if CACHE.exists() else {}
+    pasta = RAIZ / "capturas" / "diagnostico"
+    prints = sorted(pasta / f"{nome}_placar.png" for nome in ROTULOS
+                    if nome in guardados or (pasta / f"{nome}_placar.png").exists())
     if not prints:
         sys.exit("Nenhum print rotulado em capturas/diagnostico.")
     times = times_dos_prints(prints)
@@ -130,6 +134,7 @@ def main():
     eventos = sorted([(q, 0, k) for k, (q, *_) in enumerate(log)] + [(instante(p.name), 1, p) for p in prints],
                      key=lambda e: (e[0], e[1]))
     ao_vivo, finais, erros, ultimo = Counter(), Counter(), [], None
+    nomes = Counter()  # (nome lido pelo OCR, nome mostrado) de cada linha
     for quando, tipo, item in eventos:
         agora = (quando - base).total_seconds()
         if tipo == 0:
@@ -152,6 +157,8 @@ def main():
             p.times, p.times_em, p.times_vistos = lidos, agora, vistos
         jogadores = [j for t in ("aliados", "inimigos") for j in vistos[t]]
         comparar(jogadores, ROTULOS[nome], ao_vivo, erros, nome)
+        for j, lido in zip(jogadores, [j for t in ("aliados", "inimigos") for j in lidos[t]]):
+            nomes[lido.get("nome_lido", lido.get("nome")) or "", j.get("nome") or ""] += 1
         ultimo = nome
         print(nome, " ".join((j.get("heroi_id") or "?") + ("*" if j.get("coberto") else "") for j in jogadores))
 
@@ -164,6 +171,11 @@ def main():
                 print(f"  retrato {tipo:8} {contas}")
     for erro in erros:
         print("  ERRO", erro)
+    com_nome = sum(n for (_, mostrado), n in nomes.items() if mostrado)
+    print(f"Nomes: {com_nome} de {sum(nomes.values())} linhas com nome (o seu ou confirmado pelas legendas)")
+    for (lido, mostrado), n in sorted(nomes.items(), key=lambda x: -x[1]):
+        if mostrado:
+            print(f"  {mostrado!r} (lido {lido!r}) x{n}")
 
 
 if __name__ == "__main__":

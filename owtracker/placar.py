@@ -164,8 +164,10 @@ def ler_times(linhas, largura, altura, tela):
 
     Cada jogador: posição, se é você, os seis números, o retrato recortado
     (RGB), o resumo do retrato para comparação, os símbolos das vantagens e o
-    nome lido (a fonte dos nomes é estilizada: às vezes vem errado ou vazio).
-    O herói é identificado depois (retratos.identificar)."""
+    nome lido pelo OCR ("nome_lido"). A fonte dos nomes é condensada e
+    inclinada: o OCR do Windows acerta pouquíssimos (1 de 36 conferidos), então
+    ele só serve para achar a linha de quem falou nas legendas; o "nome" de
+    verdade é decidido depois (retratos.Rastreio). O herói também."""
     from .retratos import simbolos_de_vantagem, vetor_retrato
 
     geometria = tela_do_placar(linhas, altura)
@@ -192,7 +194,7 @@ def ler_times(linhas, largura, altura, tela):
                 "retrato": retrato, "lado": lado,
                 "vetor": vetor_retrato(retrato, lado, lado),
                 "vantagens": simbolos_de_vantagem(tela.bgra, tela.largura, *vantagens_x, y, RAIO_VANTAGEM * altura),
-                "nome": _nome(linhas, x_retrato + lado, vantagens_x[0], y, geometria),
+                "nome_lido": _nome(linhas, x_retrato + lado, vantagens_x[0], y, geometria),
             })
         times[time] = jogadores
     return times

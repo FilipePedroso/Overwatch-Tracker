@@ -70,10 +70,10 @@ só com o Overwatch em primeiro plano:
     ganha uma leitura extra ampliada. Quando a partida termina, os números do
     **último Tab aberto** são gravados junto com ela. Coluna não lida fica vazia.
   - **Os dois times**: o Tab também é lido por inteiro (no máximo a cada 2,5 s):
-    os números dos 10 jogadores, o retrato de cada um e o nome. Clique numa partida
+    os números dos 10 jogadores, o retrato de cada um e as vantagens. Clique numa partida
     no Histórico para ver aliados e inimigos. O placar não escreve o herói, então
     ele é identificado (`retratos.py`), limitado à função da linha, por, em ordem:
-    ícones de vantagem comparados pela forma (não dependem de nada aprendido); na
+    ícones de vantagem comparados com os ícones oficiais (não dependem de nada aprendido); na
     sua linha, o herói do detector (mas um retrato que já mostra outro herói ganha:
     o detector demora a notar uma troca); a biblioteca de retratos aprendida, só
     com folga sobre o 2º herói mais parecido; aliados que falaram nas legendas
@@ -88,11 +88,25 @@ só com o Overwatch em primeiro plano:
     - Herói errado/desconhecido: escolha o certo na página da partida e o app
       aprende aquele retrato.
     - Para medir uma mudança: `python ferramentas/avaliar_retratos.py` refaz 41
-      telas conferidas à mão (`ferramentas/rotulos_retratos.json`).
-    Os nomes vêm da fonte estilizada e podem sair errados (os confirmados pelas
-    legendas são confiáveis).
-  - **Vantagens escolhidas** de cada jogador: com o herói conhecido, cada ícone é
-    comparado só com as 4 vantagens dele (menor/maior) e aparece na página da partida.
+      telas conferidas à mão (`ferramentas/rotulos_retratos.json`; os prints que o
+      app já apagou ficam lidos em `ferramentas/.cache`).
+  - **Vantagens escolhidas** de cada jogador. No placar cada linha tem até dois
+    discos brancos: o da esquerda é a vantagem **maior** (nível 3), o da direita a
+    **menor** (nível 2); um só é sempre a menor. Cada símbolo é recortado em tons
+    de cinza e comparado (correlação) com os ícones oficiais do site da Blizzard
+    (`referencia/assets/vantagens/`) e os da wiki, só com as 2 vantagens daquela vaga. Os
+    ícones também dizem o herói da linha (média das duas vagas, com folga sobre o
+    2º herói). Em 326 ícones conferidos à mão (30 telas): 322 nomeados, 0 errados
+    (antes: 282 e 0 errados); herói pelos ícones em 201 de 207 linhas, 0 errados
+    (antes: 170). Para medir: `python ferramentas/avaliar_vantagens.py`
+    (`ferramentas/rotulos_vantagens.json`).
+  - **Nomes dos jogadores**: só os confiáveis. A fonte dos nomes no placar é
+    condensada e inclinada e o OCR do Windows quase nunca acerta (1 de 36
+    conferidos), então o nome lido serve só para achar a linha de quem falou nas
+    legendas. Fica o seu nome na sua linha e, nas outras, o nome das legendas
+    quando o nome lido se parece com ele **e** o herói da linha (pelos ícones ou
+    retrato) é um com que ele falou. Grafias diferentes da mesma pessoa nas
+    legendas viram uma só. Os demais ficam sem nome.
   - Partida registrada sem os times? Se o diagnóstico salvou um print do Tab:
     `python ferramentas/recuperar_times.py <id da partida> capturas/diagnostico/<print>_placar.png`
   - **Dica: aperte Tab quando aparecer DERROTA/VITÓRIA.** O placar ainda abre por
@@ -225,7 +239,15 @@ Atualizar quando sair herói/mapa novo:
 
 ```
 python ferramentas/coletar_referencia.py   # site oficial (pt-BR/en) + Overwatch Wiki
-python ferramentas/baixar_assets.py        # ícones e imagens (~26 MB, uso pessoal)
+python ferramentas/baixar_assets.py        # ícones e imagens (~27 MB, uso pessoal)
+```
+
+As vantagens (nome, descrição e ícone) vêm das páginas oficiais dos heróis, que
+estão sempre na versão atual do jogo; a wiki só completa detalhes quando a
+vantagem existe com o mesmo nome. Ícone novo: rode os dois e depois
+`python ferramentas/avaliar_vantagens.py` para conferir.
+
+```
 ```
 
 ## Estrutura
@@ -257,6 +279,8 @@ owtracker/
 ferramentas/
   coletar_referencia.py  gera o catálogo a partir das fontes
   baixar_assets.py       baixa os ícones e imagens do catálogo
+  avaliar_retratos.py    mede a identificação dos heróis em telas conferidas
+  avaliar_vantagens.py   mede a leitura das vantagens em telas conferidas
 ```
 
 Herói ou mapa novo: adicione em `owtracker/dados.py`. Se o jogo mostrar o nome

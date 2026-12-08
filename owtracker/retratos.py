@@ -6,8 +6,9 @@ são exclusivos de cada herói. Em cada leitura do Tab, linha a linha:
 
 0. retrato coberto (selo da função piscando, caveira de quem morreu): não
    diz nada; vale o que já se sabia daquela linha;
-1. os ícones de vantagem, comparados pela forma com os ícones da wiki: não
-   dependem de nada aprendido (0 erros em 141 casos conferidos à mão);
+1. os ícones de vantagem, comparados com os ícones de referência (site
+   oficial e wiki), cada um só com as vantagens da sua vaga: não dependem de
+   nada aprendido (0 erros em 207 linhas conferidas à mão);
 2. a sua linha: o herói que o detector acompanha (legendas, painel); mas se
    o retrato já mostra outro herói, vale o retrato (a troca ainda não foi
    confirmada pelo detector);
@@ -43,11 +44,22 @@ RAZAO_RETRATO = 0.75      # o mais parecido precisa ser bem mais parecido que o 
 CONFLITO_RETRATO = 8      # não aprende um retrato tão parecido com o de OUTRO herói
 RETRATOS_POR_HEROI = 30   # skins/variações guardadas por herói
 VERSAO_BIBLIOTECA = 2     # 2: reconstruída sem retratos cobertos nem conflitos
-LADO_GRADE = 16           # símbolo de vantagem normalizado em 16x16
+LADO_GRADE = 16           # símbolo de vantagem normalizado em 16x16 (forma, 0/1)
+LADO_CINZA = 24           # e em 24x24 tons de cinza (o que se compara hoje)
+VERSAO_MODELOS = 3        # muda quando o formato de dados/vantagens.json muda
+# Vantagens antigas (só a forma 0/1, gravadas antes da versão com cinza):
 NOTA_VANTAGEM = 0.55      # semelhança mínima (IoU) para reconhecer o herói por um ícone
-NOTA_NOMEAR = 0.40        # idem para dizer QUAL vantagem foi (herói já conhecido: só 4 opções)
-VERSAO_MODELOS = 2        # muda quando o formato de dados/vantagens.json muda
+NOTA_NOMEAR = 0.40        # idem para dizer QUAL vantagem foi (herói já conhecido)
 BONUS_DUAS_VANTAGENS = 0.15
+NOTA_APRENDER = 0.70      # vantagens tão parecidas que o retrato pode ir para a biblioteca
+# Em tons de cinza (correlação do símbolo levemente desfocado). Medido em 326
+# ícones de 30 Tabs conferidos à mão (ferramentas/avaliar_vantagens.py):
+CINZA_NOMEAR = 0.70       # nomear com o herói conhecido: 98,8% com nome, 0 errados;
+CINZA_FOLGA = 0.20        # ... bem acima da outra vantagem da vaga (herói ERRADO: sai nome em ~1%)
+CINZA_HEROI = 0.70        # reconhecer o herói pelos ícones: 201 de 207 linhas, 0 erros
+CINZA_HEROI_FOLGA = 0.15  # ... com folga sobre o 2º herói
+CINZA_APRENDER = 0.85     # tão nítidas que o retrato pode ir para a biblioteca
+CINZA_APRENDER_FOLGA = 0.25
 FUNCAO_POR_POSICAO = ("tank", "damage", "damage", "support", "support")
 
 
@@ -272,6 +284,21 @@ def _herois_da_funcao(funcao):
 
 
 # ---------------------------------------------------------------- vantagens
+#
+# Cada linha do placar tem até dois discos brancos com o símbolo da vantagem:
+# a menor (nível 2) fica na vaga da DIREITA e a maior (nível 3) na da
+# ESQUERDA; com uma só, é a menor, à direita (1.472 linhas do histórico, sem
+# exceção). Cada herói tem 2 menores e 2 maiores, então, com o herói
+# conhecido, cada ícone só tem 2 opções.
+#
+# O símbolo vira duas assinaturas: "forma" (16x16 de 0/1, a de antes) e
+# "cinza" (24x24 em 16 tons, recortada na caixa do símbolo), comparada por
+# correlação. Os modelos vêm dos ícones de referência (site oficial e wiki:
+# símbolo branco sobre fundo transparente).
+#
+# Símbolos gravados antes desta versão são só a forma (texto de 0/1), em
+# ordem da esquerda para a direita: com dois, o primeiro é a maior.
+
 
 def grade_simbolo(mascara, largura, altura):
     """Recorta o símbolo (pixels ligados) e o normaliza num quadrado 16x16.
@@ -300,6 +327,56 @@ def grade_simbolo(mascara, largura, altura):
     return "".join(bits)
 
 
+def cinza_simbolo(tinta, largura, altura):
+    """tinta[y][x] de 0 a 1 (1 = símbolo). Recorta a caixa do símbolo e a
+    reamostra em 24x24 (média de 3x3 pontos por célula). Retorna 576
+    dígitos hexadecimais (16 tons), ou None se não há símbolo."""
+    xs = [x for y in range(altura) for x in range(largura) if tinta[y][x] > 0.5]
+    if len(xs) < 10:
+        return None
+    ys = [y for y in range(altura) for x in range(largura) if tinta[y][x] > 0.5]
+    x0, x1, y0, y1 = min(xs), max(xs) + 1, min(ys), max(ys) + 1
+    lado = max(x1 - x0, y1 - y0)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    passo = lado / LADO_CINZA
+    tons = []
+    for j in range(LADO_CINZA):
+        for i in range(LADO_CINZA):
+            soma = 0.0
+            for sj in (1 / 6, 1 / 2, 5 / 6):
+                y = int(cy - lado / 2 + (j + sj) * passo)
+                if 0 <= y < altura:
+                    linha = tinta[y]
+                    for si in (1 / 6, 1 / 2, 5 / 6):
+                        x = int(cx - lado / 2 + (i + si) * passo)
+                        if 0 <= x < largura:
+                            soma += linha[x]
+            tons.append(min(15, int(soma / 9 * 15 + 0.5)))
+    return "".join("0123456789abcdef"[t] for t in tons)
+
+
+def _normalizar(cinza):
+    """Hex -> vetor levemente desfocado (cada célula com meio peso das
+    vizinhas: tolera o desalinhamento de 1 pixel dos traços finos), com média
+    0 e norma 1 (a correlação vira um produto escalar)."""
+    t = [int(c, 16) for c in cinza]
+    n = LADO_CINZA
+    v = []
+    for j in range(n):
+        for i in range(n):
+            soma, peso = 2.0 * t[j * n + i], 2.0
+            for y in range(max(0, j - 1), min(n, j + 2)):
+                for x in range(max(0, i - 1), min(n, i + 2)):
+                    if x != i or y != j:
+                        soma += t[y * n + x]
+                        peso += 1.0
+            v.append(soma / peso)
+    media = sum(v) / len(v)
+    v = [x - media for x in v]
+    norma = sum(x * x for x in v) ** 0.5 or 1.0
+    return tuple(x / norma for x in v)
+
+
 def semelhanca(a, b):
     """Interseção sobre união das duas formas (1 = idênticas)."""
     inter = sum(1 for x, y in zip(a, b) if x == "1" and y == "1")
@@ -307,24 +384,31 @@ def semelhanca(a, b):
     return inter / uniao if uniao else 0.0
 
 
-@lru_cache(maxsize=1)
-def modelos_vantagens():
-    """[(heroi_id, id da vantagem, nome, tipo, grade)] a partir dos ícones da
-    wiki em referencia/assets (símbolo branco sobre fundo transparente). O
-    cálculo é guardado em dados/vantagens.json e refeito se os ícones mudarem."""
-    arquivos = []
+def _icones_de_referencia():
+    """(heroi_id, id da vantagem, nome, tipo, arquivo) de cada ícone em
+    referencia/assets: vantagens/ (site oficial, o do jogo atual) e
+    habilidades/ (o que o catálogo indicou; para as antigas, o da wiki)."""
     for h in catalogo.carregar()["herois"]:
         for a in h["habilidades"]:
             if (a["tipo"] or "").startswith("vantagem"):
-                caminho = catalogo.PASTA / "assets" / "habilidades" / f"{h['id']}__{a['id']}.png"
-                if caminho.exists():
-                    arquivos.append((h["id"], a["id"], a["nome"] or a["nome_en"], a["tipo"], caminho))
-    assinatura = [VERSAO_MODELOS] + [[str(c.name), c.stat().st_size] for *_, c in arquivos]
+                for pasta in ("vantagens", "habilidades"):
+                    caminho = catalogo.PASTA / "assets" / pasta / f"{h['id']}__{a['id']}.png"
+                    if caminho.exists():
+                        yield h["id"], a["id"], a["nome"] or a["nome_en"], a["tipo"], caminho
+
+
+@lru_cache(maxsize=1)
+def modelos_vantagens():
+    """[(heroi_id, id da vantagem, nome, tipo, forma, cinza normalizado)], um
+    por ícone de referência (uma vantagem pode ter dois). O cálculo fica em
+    dados/vantagens.json e é refeito se os ícones mudarem."""
+    arquivos = list(_icones_de_referencia())
+    assinatura = [VERSAO_MODELOS] + [[c.parent.name, c.name, c.stat().st_size] for *_, c in arquivos]
     try:
         salvo = json.loads(ARQUIVO_VANTAGENS.read_text("utf-8"))
         if salvo["assinatura"] == assinatura:
-            return [tuple(m) for m in salvo["modelos"]]
-    except (OSError, ValueError, KeyError):
+            return [(*m[:5], _normalizar(m[5])) for m in salvo["modelos"]]
+    except (OSError, ValueError, KeyError, IndexError):
         pass
     modelos = []
     for heroi_id, vantagem_id, nome, tipo, caminho in arquivos:
@@ -332,18 +416,21 @@ def modelos_vantagens():
             largura, altura, rgba = ler_png(caminho)
         except ValueError:
             continue
-        mascara = [[rgba[(y * largura + x) * 4 + 3] > 128 for x in range(largura)] for y in range(altura)]
-        grade = grade_simbolo(mascara, largura, altura)
-        if grade:
-            modelos.append((heroi_id, vantagem_id, nome, tipo, grade))
+        alfa = [[rgba[(y * largura + x) * 4 + 3] / 255 for x in range(largura)] for y in range(altura)]
+        forma = grade_simbolo([[a > 0.5 for a in linha] for linha in alfa], largura, altura)
+        cinza = cinza_simbolo(alfa, largura, altura)
+        if forma and cinza:
+            modelos.append((heroi_id, vantagem_id, nome, tipo, forma, cinza))
     PASTA_DADOS.mkdir(parents=True, exist_ok=True)
     ARQUIVO_VANTAGENS.write_text(json.dumps({"assinatura": assinatura, "modelos": modelos}), "utf-8")
-    return modelos
+    return [(*m[:5], _normalizar(m[5])) for m in modelos]
 
 
 def simbolos_de_vantagem(bgra, largura_tela, x0, x1, yc, raio_busca):
     """Acha os discos brancos dos ícones de vantagem numa linha do placar e
-    devolve a grade do símbolo escuro de cada um (no jogo: preto sobre branco)."""
+    devolve, da esquerda para a direita, {"vaga": "maior"/"menor", "forma",
+    "cinza"} de cada um (no jogo: símbolo escuro sobre o disco branco).
+    x0..x1 cobre as duas vagas: a da esquerda (maior) fica na 1ª metade."""
     x0, x1 = max(0, int(x0)), int(x1)
     y0, y1 = int(yc - raio_busca), int(yc + raio_busca)
     l, a = x1 - x0, y1 - y0
@@ -353,7 +440,7 @@ def simbolos_de_vantagem(bgra, largura_tela, x0, x1, yc, raio_busca):
         return bgra[k + 2], bgra[k + 1], bgra[k]
 
     branco = [[min(pixel(x, y)) > 200 for x in range(l)] for y in range(a)]
-    visto, grades = set(), []
+    visto, simbolos = set(), []
     minimo = (raio_busca * 0.8) ** 2  # área mínima de um disco
     for j in range(a):
         for i in range(l):
@@ -372,53 +459,114 @@ def simbolos_de_vantagem(bgra, largura_tela, x0, x1, yc, raio_busca):
                 continue
             xs, ys = [p[0] for p in pontos], [p[1] for p in pontos]
             cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+            raio = max(max(xs) - min(xs), max(ys) - min(ys)) / 2
             r = (max(xs) - min(xs)) / 2 * 0.85  # dentro do disco, sem a borda
-            mascara = [[(x - cx) ** 2 + (y - cy) ** 2 <= r * r and max(pixel(x, y)) < 110
-                        for x in range(l)] for y in range(a)]
-            grade = grade_simbolo(mascara, l, a)
-            if grade:
-                grades.append((cx, grade))
-    return [g for _, g in sorted(grades)]
+            forma = grade_simbolo([[(x - cx) ** 2 + (y - cy) ** 2 <= r * r and max(pixel(x, y)) < 110
+                                    for x in range(l)] for y in range(a)], l, a)
+            rc = raio * 0.80
+            tinta = [[1 - (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) / 255
+                      if (x - cx) ** 2 + (y - cy) ** 2 <= rc * rc else 0.0
+                      for x in range(l) for p in (pixel(x, y),)] for y in range(a)]
+            cinza = cinza_simbolo(tinta, l, a)
+            if forma and cinza:
+                simbolos.append((cx, {"vaga": "maior" if cx < l * 0.52 else "menor",
+                                      "forma": forma, "cinza": cinza}))
+    return [s for _, s in sorted(simbolos, key=lambda s: s[0])]
 
 
-def reconhecer_vantagens(grades, funcao=None):
-    """(heroi_id, nota) pelo(s) ícone(s) de vantagem, ou (None, None)."""
+def _com_vaga(simbolos):
+    """[{"vaga", "forma", "cinza"?}] também para os símbolos antigos (só a forma)."""
+    saida = []
+    for i, s in enumerate(simbolos or ()):
+        if isinstance(s, dict):
+            saida.append(s)
+        elif isinstance(s, str):
+            saida.append({"vaga": "maior" if len(simbolos) == 2 and i == 0 else "menor", "forma": s})
+    return saida
+
+
+def _notas_por_vantagem(simbolo, modelos):
+    """{(heroi_id, id da vantagem): nota} só da vaga do símbolo; com o cinza
+    (correlação) quando há, senão a forma (IoU)."""
+    tipo = "vantagem_" + simbolo["vaga"] if simbolo.get("vaga") else None
+    cinza = _normalizar(simbolo["cinza"]) if simbolo.get("cinza") else None
+    notas = {}
+    for heroi_id, vantagem_id, _, tipo_m, forma, vetor in modelos:
+        if tipo and tipo_m != tipo:
+            continue
+        nota = sum(x * y for x, y in zip(cinza, vetor)) if cinza else semelhanca(simbolo["forma"], forma)
+        chave = (heroi_id, vantagem_id)
+        notas[chave] = max(notas.get(chave, -1.0), nota)
+    return notas
+
+
+def reconhecer_vantagens(simbolos, funcao=None):
+    """(heroi_id, nítida) pelos ícones de vantagem, ou (None, False).
+    nítida: tão parecidos que o retrato da linha pode ir para a biblioteca."""
+    simbolos = _com_vaga(simbolos)
+    if not simbolos:
+        return None, False
     permitidos = _herois_da_funcao(funcao)
-    melhores = []
-    for grade in grades:
-        notas = [(semelhanca(grade, g), heroi_id) for heroi_id, *_, g in modelos_vantagens()
-                 if not permitidos or heroi_id in permitidos]
+    modelos = [m for m in modelos_vantagens() if not permitidos or m[0] in permitidos]
+    if all(s.get("cinza") for s in simbolos):
+        # cada herói: a média, nos ícones da linha, da melhor nota de uma vantagem dele
+        soma = Counter()
+        for s in simbolos:
+            por_heroi = {}
+            for (heroi_id, _), nota in _notas_por_vantagem(s, modelos).items():
+                por_heroi[heroi_id] = max(por_heroi.get(heroi_id, -1.0), nota)
+            for heroi_id, nota in por_heroi.items():
+                soma[heroi_id] += nota / len(simbolos)
+        ordem = soma.most_common(2)
+        if not ordem:
+            return None, False
+        heroi_id, nota = ordem[0]
+        folga = nota - (ordem[1][1] if len(ordem) > 1 else 0.0)
+        if nota < CINZA_HEROI or folga < CINZA_HEROI_FOLGA:
+            return None, False
+        return heroi_id, nota >= CINZA_APRENDER and folga >= CINZA_APRENDER_FOLGA
+    melhores = []  # símbolos antigos: a forma de cada um contra todos
+    for s in simbolos:
+        notas = [(nota, heroi_id) for (heroi_id, _), nota in _notas_por_vantagem(s, modelos).items()]
         if notas:
             melhores.append(max(notas))
     if not melhores:
-        return None, None
+        return None, False
     nota, heroi_id = max(melhores)
     if len(melhores) == 2 and melhores[0][1] == melhores[1][1]:
         nota += BONUS_DUAS_VANTAGENS  # os dois ícones apontam para o mesmo herói
-    return (heroi_id, round(nota, 2)) if nota >= NOTA_VANTAGEM else (None, None)
+    return (heroi_id, nota >= NOTA_APRENDER) if nota >= NOTA_VANTAGEM else (None, False)
 
 
-def nomear_vantagens(heroi_id, grades):
-    """Quais vantagens o jogador escolheu: cada ícone é comparado só com as
-    vantagens DO SEU HERÓI (são 4), o que é bem mais seguro que reconhecer o
-    herói. Retorna [{"id", "nome", "tipo"}] (menor/maior), sem repetir."""
+def nomear_vantagens(heroi_id, simbolos):
+    """Quais vantagens o jogador escolheu: cada ícone é comparado só com as 2
+    vantagens DO SEU HERÓI naquela vaga, e precisa ficar bem acima da outra.
+    Retorna [{"id", "nome", "tipo"}] (menor/maior), sem repetir."""
     if not heroi_id:
         return []
     do_heroi = [m for m in modelos_vantagens() if m[0] == heroi_id]
+    nomes = {m[1]: (m[2], m[3]) for m in do_heroi}
     escolhidas = []
-    for grade in grades:
-        notas = sorted(((semelhanca(grade, m[4]), m) for m in do_heroi), reverse=True)
-        if notas and notas[0][0] >= NOTA_NOMEAR:
-            _, vantagem_id, nome, tipo, _ = notas[0][1]
-            if all(e["id"] != vantagem_id for e in escolhidas):
-                escolhidas.append({"id": vantagem_id, "nome": nome, "tipo": tipo})
+    for s in _com_vaga(simbolos):
+        notas = sorted(((nota, vid) for (_, vid), nota in _notas_por_vantagem(s, do_heroi).items()), reverse=True)
+        if not notas:
+            continue
+        nota, vantagem_id = notas[0]
+        folga = nota - (notas[1][0] if len(notas) > 1 else 0.0)
+        if s.get("cinza") and (nota < CINZA_NOMEAR or folga < CINZA_FOLGA):
+            continue
+        if not s.get("cinza") and nota < NOTA_NOMEAR:
+            continue
+        if all(e["id"] != vantagem_id for e in escolhidas):
+            nome, tipo = nomes[vantagem_id]
+            escolhidas.append({"id": vantagem_id, "nome": nome, "tipo": tipo})
     return escolhidas
 
 
 # ---------------------------------------------------------------- times
 
-NOTA_APRENDER = 0.70       # vantagens tão parecidas que o retrato pode ir para a biblioteca
 SEMELHANCA_NOME = 0.6      # nome lido no placar x nome nas legendas
+SEMELHANCA_VARIANTE = 0.75  # dois nomes das legendas que são a mesma pessoa (OCR variou)
 # Mesma linha, mesmo herói: os retratos de Tabs diferentes ficam a até ~29
 # (efeitos na tela); uma troca de herói fica a 41 ou mais (41 telas conferidas).
 MESMO_RETRATO = 30
@@ -441,6 +589,22 @@ def _falantes(falas, nome_jogador):
         if h and not (nome_jogador and mesmo_nome(nome, nome_jogador)):
             falantes.setdefault(nome.upper(), []).append((instante, h["id"]))
     return falantes
+
+
+def _variantes(falantes):
+    """{nome das legendas: a grafia mais lida da mesma pessoa}. O OCR das
+    legendas às vezes varia uma letra ("POMPOMPURÑ", "POMPOMPÚRLN"): são a
+    mesma pessoa quando os nomes são parecidos e falaram com o mesmo herói."""
+    from .detector import compactar, similaridade
+    nomes = sorted(falantes, key=lambda n: -len(falantes[n]))  # o mais lido primeiro
+    grafia = {}
+    for nome in nomes:
+        herois = {h for _, h in falantes[nome]}
+        grafia[nome] = next((grafia[outro] for outro in nomes[:nomes.index(nome)]
+                             if herois & {h for _, h in falantes[outro]}
+                             and similaridade(compactar(nome), compactar(outro)) >= SEMELHANCA_VARIANTE),
+                            nome)
+    return grafia
 
 
 def _quem_falou(nome_lido, falantes):
@@ -475,6 +639,7 @@ class Rastreio:
         self.linhas = {}       # (time, posição) -> {"grupos": [...], "atual": grupo ou None}
         self.sua_posicao = {}  # time -> posição da sua linha no último Tab
         self.observacoes = {}  # (time, posição) -> [(vetor, Counter(herói: votos))]
+        self._grafias = {}     # nome das legendas -> grafia mais lida (ver _variantes)
 
     def atualizar(self, times, heroi_jogador, biblioteca, falas=(), nome_jogador="", agora=0.0,
                   registrar=True, confirmado=False):
@@ -489,6 +654,7 @@ class Rastreio:
         seu = catalogo.heroi(heroi_jogador) if heroi_jogador else None
         seu = seu["id"] if seu else None
         falantes = _falantes(falas, nome_jogador)
+        self._grafias = _variantes(falantes)
         saida = {}
         for time, lista in times.items():
             posicao = next((j["posicao"] for j in lista if j.get("voce")), None)
@@ -523,17 +689,15 @@ class Rastreio:
 
     def _linha(self, time, j, funcao, seu, biblioteca, falantes, nome_jogador, agora, registrar):
         chave = (time, j["posicao"])
-        linha = self.linhas.setdefault(chave, {"grupos": [], "atual": None})
-        if j.get("voce") and nome_jogador:
-            j["nome"] = nome_jogador
-        falante = None if j.get("voce") else _quem_falou(j.get("nome"), falantes)
-        if falante:
-            j["nome"] = falante
+        linha = self.linhas.setdefault(chave, {"grupos": [], "atual": None, "falante": None})
+        lido = j.pop("nome_lido", None) or j.get("nome")
+        falante = None if j.get("voce") else _quem_falou(lido, falantes)
         vetor = j.get("vetor")
         flash, caveira = notas_cobertura(j.get("retrato"), j.get("lado"))
         j["coberto"] = not vetor or flash >= FLASH_MIN or caveira >= CAVEIRA_MIN
         if j["coberto"]:
             self._coberto(linha, j, funcao)
+            self._nomear(linha, j, falante, falantes, nome_jogador)
             return
 
         grupo, menor = None, MESMO_RETRATO
@@ -564,6 +728,26 @@ class Rastreio:
                       or fonte == grupo["fonte"] == "vantagens" and heroi != grupo["heroi"]):
             grupo.update(heroi=heroi, fonte=fonte, forca=FORCA[fonte])
         self._mostrar(j, grupo)
+        self._nomear(linha, j, falante, falantes, nome_jogador)
+
+    def _nomear(self, linha, j, falante, falantes, nome_jogador):
+        """O nome da linha, só de fonte confiável (o OCR do placar quase nunca
+        acerta a fonte dos nomes): na sua linha, o seu nome; nas outras, o de
+        quem falou nas legendas, quando o nome lido se parece com o dele E o
+        herói da linha (por ícones ou retrato, não pelas próprias legendas) é
+        um com que ele falou. A linha lembra o nome a partida toda (trocar de
+        herói não muda o nome); uma fala nova de outro nome o substitui."""
+        from .detector import compactar, similaridade
+        if j.get("voce"):
+            j["nome"] = nome_jogador or None
+            return
+        if (falante and j.get("fonte") not in (None, "legendas")
+                and j.get("heroi_id") in {h for _, h in falantes[falante]}
+                # o seu nome mal lido nas legendas ("FILIBÉ") não vira o de outro
+                and not (nome_jogador and similaridade(compactar(falante), compactar(nome_jogador))
+                         >= SEMELHANCA_VARIANTE)):
+            linha["falante"] = falante
+        j["nome"] = self._grafias.get(linha.get("falante"), linha.get("falante"))
 
     @staticmethod
     def _combina(grupo, j, funcao, biblioteca):
@@ -596,9 +780,9 @@ class Rastreio:
         """O herói que este retrato mostra: (heroi_id, fonte, votos para aprender)."""
         votos = Counter()
         candidatos = []
-        heroi, nota = reconhecer_vantagens(j.get("vantagens", []), funcao)
+        heroi, nitida = reconhecer_vantagens(j.get("vantagens", []), funcao)
         if heroi:  # não dependem de nada aprendido
-            votos[heroi] += 2 if nota >= NOTA_APRENDER else 1
+            votos[heroi] += 2 if nitida else 1
             candidatos.append((heroi, "vantagens"))
         conhecido = biblioteca.reconhecer(j["vetor"], funcao)[0] if biblioteca is not None else None
         if j.get("voce"):
@@ -702,9 +886,9 @@ def reconstruir(jogadores):
         if j.get("fonte") == "corrigido":
             heroi, apoio = j.get("heroi_id"), 10
         else:
-            heroi, nota = reconhecer_vantagens(j.get("simbolos") or [], funcao)
+            heroi, nitida = reconhecer_vantagens(j.get("simbolos") or [], funcao)
             apoio = 1
-            if not (heroi and nota >= NOTA_APRENDER):
+            if not (heroi and nitida):
                 heroi = j["heroi_id"] if j.get("voce") and j.get("fonte") == "voce" else None
         if not heroi:
             continue

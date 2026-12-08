@@ -1,7 +1,8 @@
 """Baixa os ícones e imagens listados no catálogo para owtracker/referencia/assets/.
 
-Fontes: site oficial da Blizzard (retratos, ícones de habilidade, função e
-subfunção) e Overwatch Wiki (ícones de modo, imagens dos mapas e de vantagens).
+Fontes: site oficial da Blizzard (retratos, ícones de habilidade, vantagem,
+função e subfunção) e Overwatch Wiki (ícones de modo, imagens dos mapas e as
+versões da wiki dos ícones de vantagem).
 As imagens são da Blizzard: uso pessoal, não redistribuir (a pasta fica fora do git).
 
 Uso:  python ferramentas/baixar_assets.py
@@ -37,6 +38,10 @@ def itens():
         yield "herois", h["id"], h["retrato_url"]
         for a in h["habilidades"]:
             yield "habilidades", f"{h['id']}__{a['id']}", a["icone_url"] or a.get("imagem_wiki_url")
+            if (a["tipo"] or "").startswith("vantagem") and a["icone_url"]:
+                # o ícone do site oficial é o do jogo atual: é com ele que o app
+                # reconhece a vantagem no placar (retratos.modelos_vantagens)
+                yield "vantagens", f"{h['id']}__{a['id']}", a["icone_url"]
     for f in c["funcoes"]:
         yield "funcoes", f["id"], f["icone_url"]
     for s in c["subfuncoes"]:
