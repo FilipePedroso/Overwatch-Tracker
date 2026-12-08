@@ -142,6 +142,41 @@ main { padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 20px
 .slot-ao-vivo { display: flex; flex-direction: column; gap: 20px; }
 .slot-ao-vivo:empty { display: none; }
 .heroi-vivo { font: 600 16px "Barlow Condensed"; text-transform: uppercase; }
+
+/* leitura da partida ao vivo: placar de mortes e dicas (dicas.js) */
+.leitura-vivo { padding-bottom: 16px; }
+.cabo { display: grid; grid-template-columns: auto minmax(48px, 1fr) auto; align-items: center; gap: 14px; padding: 2px 16px 14px; }
+.cabo .lado { display: flex; align-items: baseline; gap: 8px; }
+.cabo .lado b { font-size: 30px; font-weight: 700; line-height: 1; }
+.cabo .lado small { color: var(--texto-3); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.cabo .lado.aliados b { color: var(--vitoria); }
+.cabo .lado.inimigos b { color: var(--derrota); }
+.cabo .barra { display: flex; gap: 3px; height: 10px; border-radius: 99px; overflow: hidden; }
+.cabo .barra i { display: block; min-width: 4px; }
+.cabo .barra i.aliados { background: var(--vitoria); }
+.cabo .barra i.inimigos { background: var(--derrota); }
+.dicas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 10px; padding: 0 16px; }
+.dica {
+  display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px;
+  background: var(--painel-2); border: 1px solid var(--borda); border-left: 3px solid var(--texto-3);
+}
+.dica.principal { margin: 0 16px 10px; }
+.dica > div { min-width: 0; }
+.dica b { display: block; font-size: 14px; }
+.dica span { display: block; color: var(--texto-2); font-size: 13px; margin-top: 3px; line-height: 1.45; }
+.dica .chance { display: block; margin-top: 6px; color: var(--texto-3); font-size: 12px; }
+.dica .sinal {
+  flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 700; font-size: 13px; color: var(--texto-2); background: var(--painel); margin-top: 1px;
+}
+.dica img.sinal { border-radius: 7px; object-fit: cover; }
+.dica.ruim { border-left-color: var(--derrota); }
+.dica.ruim span.sinal { color: var(--derrota); background: rgba(240,80,90,.14); }
+.dica.alerta { border-left-color: var(--laranja); }
+.dica.alerta span.sinal { color: var(--laranja); background: rgba(249,158,26,.14); }
+.dica.bom { border-left-color: var(--vitoria); }
+.dica.bom span.sinal { color: var(--vitoria); background: rgba(53,208,138,.14); }
+@media (max-width: 600px) { .cabo .lado small { display: none; } .cabo { padding-inline: 12px; } .dicas { padding: 0 12px; } .dica.principal { margin-inline: 12px; } }
 .ocioso {
   display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-radius: var(--raio);
   background: var(--painel); border: 1px dashed #2c3752; color: var(--texto-2);

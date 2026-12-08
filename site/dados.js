@@ -90,6 +90,14 @@ function lerInimigos() {
   return Object.fromEntries(partidasCarregadas.filter((p) => p.inimigos?.length).map((p) => [p.id, p.inimigos]));
 }
 
+async function lerTimesDoHistorico() {
+  // Os números finais dos dois times de todas as partidas (sem imagens): base
+  // das dicas da partida ao vivo (ver dicas.js).
+  return todasAsLinhas(() => sb.from("jogadores_partida")
+    .select("partida_id,time,posicao,voce,heroi_id," + COLUNAS_PLACAR.join(","))
+    .order("partida_id").order("time").order("posicao"));
+}
+
 async function lerJogadores(id) {
   const jogadores = await resultado(sb.from("jogadores_partida")
     .select("partida_id,time,posicao,voce,heroi_id,fonte,nome,vantagens,retrato_path," + COLUNAS_PLACAR.join(","))
@@ -163,6 +171,7 @@ const ROTAS_LEITURA = [
   [/^\/api\/catalogo$/, () => fetch("catalogo.json").then((r) => r.json())],
   [/^\/api\/partidas$/, lerPartidas],
   [/^\/api\/inimigos$/, lerInimigos],
+  [/^\/api\/historico-times$/, lerTimesDoHistorico],
   [/^\/api\/partidas\/(\d+)\/jogadores$/, (id) => lerJogadores(Number(id))],
   [/^\/api\/partidas\/(\d+)\/habilidades$/, (id) => resultado(sb.from("habilidades_partida")
     .select("heroi_id,habilidade_id,usos").eq("partida_id", Number(id)))],

@@ -14,6 +14,7 @@ const app = {
   inimigos: {},            // heróis inimigos de cada partida, para o winrate contra (sob demanda)
   estatisticasPartida: {}, // painel do herói no Tab, por partida (sob demanda)
   estatisticasHeroi: {},   // idem, todas as partidas de um herói (sob demanda)
+  historicoTimes: {},      // números finais dos dois times de todas as partidas, para as dicas ao vivo (sob demanda)
   filtros: carregarFiltros(),
   ref: {},  // índices do catálogo
 };
@@ -296,7 +297,65 @@ function blocoAoVivo() {
     </div>
     <div class="rodape"><span>${temPlacar ? `Placar do último Tab · atualizado ${haQuanto(app.aoVivo.atualizado_em)}` : "Aperte Tab durante a partida para ver o placar aqui"}</span></div>
   </section>
+  ${p.times ? blocoLeituraAoVivo(p, h) : ""}
   ${p.times ? `<div class="times">${painelTimeAoVivo("Seu time", "aliados", p.times.aliados || [])}${painelTimeAoVivo("Time inimigo", "inimigos", p.times.inimigos || [])}</div>` : ""}`;
+}
+
+// Função de um jogador do placar: pelo herói; sem ele, pela posição (fila por função).
+const funcaoDoJogador = (j, lista) =>
+  app.ref.heroi[j.heroi_id]?.funcao || (lista.length === 5 ? FUNCAO_POR_POSICAO[j.posicao] : null);
+
+let historicoDasDicasCalculado = { linhas: null, historico: null };
+function historicoParaDicas() {
+  // Calculado uma vez por carga do histórico (as partidas mudam -> recarrega).
+  const linhas = carregarSobDemanda("historicoTimes", "todas", "/api/historico-times");
+  if (!linhas) return null;
+  if (historicoDasDicasCalculado.linhas !== linhas) {
+    const resultados = Object.fromEntries(app.partidas.map((p) => [p.id, p.resultado]));
+    historicoDasDicasCalculado = { linhas, historico: historicoDasDicas(linhas, resultados, funcaoDoJogador) };
+  }
+  return historicoDasDicasCalculado.historico;
+}
+
+function chanceTexto(chance, como) {
+  if (!chance) return "";
+  return `<small class="chance">Nas suas partidas que terminaram ${como}: <b style="color:${corTaxa(chance.taxa)}">${chance.taxa}% de vitória</b> (${partidasTxt(chance.n)})</small>`;
+}
+
+const COMO_DICA = {
+  "tanque-cai": "com essa diferença de mortes de tanque", "tanque-deles-cai": "com essa diferença de mortes de tanque",
+  "suportes-caem": "com essa diferença de mortes de suporte", "suportes-deles-caem": "com essa diferença de mortes de suporte",
+  "dano-dps": "com essa diferença de dano dos DPS", "dano-dps-bom": "com essa diferença de dano dos DPS",
+};
+const MARCA_DICA = { ruim: "▼", alerta: "!", bom: "▲", info: "•" };
+
+function blocoLeituraAoVivo(p, h) {
+  // O que o placar do último Tab diz e onde atuar (regras em dicas.js).
+  const historico = historicoParaDicas();
+  const { placar, dicas } = leituraDaPartida(p.times, {
+    funcaoDe: funcaoDoJogador, heroi: (id) => app.ref.heroi[id], funcaoVoce: h?.funcao, historico,
+  });
+  if (!placar) return "";
+  const total = placar.a + placar.i;
+  const cabo = `<div class="cabo">
+      <span class="lado aliados"><small>Mortes do<br>seu time</small><b>${placar.a}</b></span>
+      <div class="barra" title="Mortes de cada time"><i class="aliados" style="flex:${placar.a || 0.001}"></i><i class="inimigos" style="flex:${placar.i || 0.001}"></i></div>
+      <span class="lado inimigos"><b>${placar.i}</b><small>Mortes do<br>inimigo</small></span>
+    </div>`;
+  const resumo = placar.titulo
+    ? `<div class="dica principal ${placar.tipo}"><span class="sinal">${MARCA_DICA[placar.tipo]}</span><div><b>${esc(placar.titulo)}</b><span>${esc(placar.texto)}</span>
+        ${chanceTexto(placar.chance, "com essa proporção de mortes")}</div></div>`
+    : "";
+  return `<section class="painel leitura-vivo">
+    <header><h2>Leitura da partida</h2><small>mortes no placar do último Tab (${total})${historico ? ` · comparado com ${partidasTxt(historico.length)} suas` : ""}</small></header>
+    ${cabo}
+    ${resumo}
+    ${dicas.length ? `<div class="dicas">${dicas.map((d) => {
+      const alvo = d.heroiId ? app.ref.heroi[d.heroiId] : null;
+      return `<div class="dica ${d.tipo}">${alvo ? `<img class="sinal" src="${alvo.retrato}" alt="${esc(alvo.nome)}">` : `<span class="sinal">${MARCA_DICA[d.tipo]}</span>`}
+        <div><b>${esc(d.titulo)}</b><span>${esc(d.texto)}</span>${chanceTexto(d.chance, COMO_DICA[d.id] || "assim")}</div></div>`;
+    }).join("")}</div>` : ""}
+  </section>`;
 }
 
 function usosAoVivo(lista) {
@@ -684,6 +743,7 @@ const VAZIO = {
   inimigos: {}, habilidadesPartida: [], estatisticasPartida: [],
   habilidadesHeroi: { partidas: 0, habilidades: [], por_partida: [] },
   estatisticasHeroi: { definicoes: [], partidas: [] },
+  historicoTimes: [],
 };
 function carregarSobDemanda(cache, chave, url) {
   if (app[cache][chave] !== undefined) return app[cache][chave];
@@ -1206,6 +1266,7 @@ async function recarregarPartidas() {
   app.estatisticasPartida = {};
   app.inimigos = {};
   app.estatisticasHeroi = {};
+  app.historicoTimes = {};
   desenharLateral();
   if (document.getElementById("modal").hidden) desenhar();
 }

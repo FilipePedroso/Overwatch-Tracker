@@ -18,7 +18,12 @@ resultado), com histórico e winrate por herói, mapa e modo.
    abre a página **Conectar este PC**: entre com Discord ou e-mail e senha.
 3. Jogue. Cada partida aparece num aviso do Windows e vai para a sua conta.
    Com o site aberto (numa segunda tela, por exemplo), a partida em andamento
-   aparece **ao vivo** no Dashboard e é atualizada a cada Tab.
+   aparece **ao vivo** no Dashboard e é atualizada a cada Tab. O cartão traz a
+   **Leitura da partida**: mortes de cada time e dicas do que está acontecendo e
+   onde atuar (tanque ou suportes morrendo mais, dano dos DPS, cura que não
+   compensa as mortes, inimigo livre), cada uma com a taxa de vitória das suas
+   partidas que terminaram parecidas (regras em `site/dicas.js`, conferidas com
+   `node ferramentas/conferir_dicas.mjs`).
 
 Sem internet ou sem conta conectada, as partidas ficam numa fila local
 (`dados/partidas.db`) e são enviadas depois. Heróis corrigidos no site voltam

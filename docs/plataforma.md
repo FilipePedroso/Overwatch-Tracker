@@ -371,6 +371,19 @@ dele).
       errados → 96,7% certos e 0 errados; retratos cobertos: antes 49 de 107
       saíam com herói errado, agora os 70 de herói conhecido dão 61 certos,
       0 errados e 9 sem herói.
+- [x] Leitura da partida ao vivo (`site/dicas.js`): com o placar do último Tab dos
+      dois times, o cartão "AO VIVO" diz quem está perdendo as lutas e onde atuar.
+      Escolhido pelo histórico (232 partidas com os dois times; quanto cada número
+      do placar final separa vitória de derrota, AUC): diferença de mortes 0,93,
+      mortes de tanque 0,90, de DPS 0,87, de suporte 0,84, dano 0,81, cura só 0,57.
+      Por isso cura só aparece junto com mortes ("curam mais e ainda morrem mais" /
+      "menos cura e mais mortes"). Cada dica mostra a vitória nas suas partidas
+      que terminaram parecidas (medidas sem escala: fração das mortes, diferença
+      por função ÷ total de mortes, razão de dano/cura), lidas de
+      `jogadores_partida` (`/api/historico-times`). `node ferramentas/conferir_dicas.mjs`
+      passa cada partida do `dados/partidas.db` pelas regras (chance pelas outras
+      partidas): dicas ruins em partidas de 0–23% de vitória, boas em 67–95%;
+      erro quadrático da chance 0,114 (chutar 50% dá 0,250).
 - [ ] Dados em `%LOCALAPPDATA%`.
 - [ ] Jogar algumas partidas de verdade, de ponta a ponta.
 
