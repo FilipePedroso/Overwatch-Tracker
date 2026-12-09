@@ -144,8 +144,8 @@ main { padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 20px
 .heroi-vivo { font: 600 16px "Barlow Condensed"; text-transform: uppercase; }
 
 /* leitura da partida ao vivo: placar de mortes e dicas (dicas.js) */
-.leitura-vivo { padding-bottom: 16px; }
-.cabo { display: grid; grid-template-columns: auto minmax(48px, 1fr) auto; align-items: center; gap: 14px; padding: 2px 16px 14px; }
+.leitura-vivo { padding-bottom: 14px; }
+.cabo { display: grid; grid-template-columns: auto minmax(48px, 1fr) auto; align-items: center; gap: 14px; padding: 2px 16px 12px; }
 .cabo .lado { display: flex; align-items: baseline; gap: 8px; }
 .cabo .lado b { font-size: 30px; font-weight: 700; line-height: 1; }
 .cabo .lado small { color: var(--texto-3); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
@@ -155,28 +155,35 @@ main { padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 20px
 .cabo .barra i { display: block; min-width: 4px; }
 .cabo .barra i.aliados { background: var(--vitoria); }
 .cabo .barra i.inimigos { background: var(--derrota); }
-.dicas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 10px; padding: 0 16px; }
-.dica {
-  display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 10px;
-  background: var(--painel-2); border: 1px solid var(--borda); border-left: 3px solid var(--texto-3);
+.dicas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 6px; padding: 0 16px; align-items: start; }
+.dica { border-radius: 8px; background: var(--painel-2); border: 1px solid var(--borda); border-left: 3px solid var(--texto-3); min-width: 0; }
+.dica.principal { grid-column: 1 / -1; }
+.dica-linha {
+  width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 10px; min-height: 40px;
+  background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 8px;
 }
-.dica.principal { margin: 0 16px 10px; }
-.dica > div { min-width: 0; }
-.dica b { display: block; font-size: 14px; }
-.dica span { display: block; color: var(--texto-2); font-size: 13px; margin-top: 3px; line-height: 1.45; }
-.dica .chance { display: block; margin-top: 6px; color: var(--texto-3); font-size: 12px; }
+.dica-linha:hover { background: rgba(255,255,255,.03); }
+.dica-linha:focus-visible { outline: 2px solid var(--laranja); outline-offset: -2px; }
+.dica-linha b { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+.dica.principal .dica-linha b { font-size: 14.5px; }
+.dica .chance { flex: none; font: 700 17px "Barlow Condensed"; line-height: 1; text-align: right; }
+.dica .chance small { display: block; font: 600 9px Inter; text-transform: uppercase; letter-spacing: .06em; color: var(--texto-3); }
+.dica .seta { flex: none; width: 7px; height: 7px; border-right: 2px solid var(--texto-3); border-bottom: 2px solid var(--texto-3); transform: rotate(45deg); margin: 0 3px 4px; transition: transform .15s; }
+.dica.aberta .seta { transform: rotate(-135deg); margin-bottom: -2px; }
+.dica-texto { padding: 0 12px 10px 48px; color: var(--texto-2); font-size: 13px; line-height: 1.45; }
+.dica-texto small { display: block; margin-top: 5px; color: var(--texto-3); font-size: 12px; }
 .dica .sinal {
-  flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
-  font-weight: 700; font-size: 13px; color: var(--texto-2); background: var(--painel); margin-top: 1px;
+  flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 700; font-size: 12px; color: var(--texto-2); background: var(--painel);
 }
-.dica img.sinal { border-radius: 7px; object-fit: cover; }
+.dica img.sinal { border-radius: 6px; object-fit: cover; }
 .dica.ruim { border-left-color: var(--derrota); }
 .dica.ruim span.sinal { color: var(--derrota); background: rgba(240,80,90,.14); }
 .dica.alerta { border-left-color: var(--laranja); }
 .dica.alerta span.sinal { color: var(--laranja); background: rgba(249,158,26,.14); }
 .dica.bom { border-left-color: var(--vitoria); }
 .dica.bom span.sinal { color: var(--vitoria); background: rgba(53,208,138,.14); }
-@media (max-width: 600px) { .cabo .lado small { display: none; } .cabo { padding-inline: 12px; } .dicas { padding: 0 12px; } .dica.principal { margin-inline: 12px; } }
+@media (max-width: 600px) { .cabo .lado small { display: none; } .cabo { padding-inline: 12px; } .dicas { padding: 0 12px; } .dica-texto { padding-left: 12px; } }
 .ocioso {
   display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-radius: var(--raio);
   background: var(--painel); border: 1px dashed #2c3752; color: var(--texto-2);

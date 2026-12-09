@@ -15,6 +15,7 @@ const app = {
   estatisticasPartida: {}, // painel do herói no Tab, por partida (sob demanda)
   estatisticasHeroi: {},   // idem, todas as partidas de um herói (sob demanda)
   historicoTimes: {},      // números finais dos dois times de todas as partidas, para as dicas ao vivo (sob demanda)
+  dicasAbertas: new Set(), // dicas ao vivo com o texto aberto (o cartão é redesenhado a cada Tab)
   filtros: carregarFiltros(),
   ref: {},  // índices do catálogo
 };
@@ -317,10 +318,8 @@ function historicoParaDicas() {
   return historicoDasDicasCalculado.historico;
 }
 
-function chanceTexto(chance, como) {
-  if (!chance) return "";
-  return `<small class="chance">Nas suas partidas que terminaram ${como}: <b style="color:${corTaxa(chance.taxa)}">${chance.taxa}% de vitória</b> (${partidasTxt(chance.n)})</small>`;
-}
+const chanceFrase = (chance, como) =>
+  `Nas suas partidas que terminaram ${como}: ${chance.taxa}% de vitória (${partidasTxt(chance.n)})`;
 
 const COMO_DICA = {
   "tanque-cai": "com essa diferença de mortes de tanque", "tanque-deles-cai": "com essa diferença de mortes de tanque",
@@ -342,20 +341,32 @@ function blocoLeituraAoVivo(p, h) {
       <div class="barra" title="Mortes de cada time"><i class="aliados" style="flex:${placar.a || 0.001}"></i><i class="inimigos" style="flex:${placar.i || 0.001}"></i></div>
       <span class="lado inimigos"><b>${placar.i}</b><small>Mortes do<br>inimigo</small></span>
     </div>`;
-  const resumo = placar.titulo
-    ? `<div class="dica principal ${placar.tipo}"><span class="sinal">${MARCA_DICA[placar.tipo]}</span><div><b>${esc(placar.titulo)}</b><span>${esc(placar.texto)}</span>
-        ${chanceTexto(placar.chance, "com essa proporção de mortes")}</div></div>`
-    : "";
+  // Uma linha por dica (título e a vitória nas partidas parecidas); o que
+  // fazer abre no clique, para o cartão não empurrar os times para fora da tela.
+  const linhas = [
+    ...(placar.titulo ? [{ ...placar, id: "placar", como: "com essa proporção de mortes" }] : []),
+    ...dicas.map((d) => ({ ...d, como: COMO_DICA[d.id] || "assim" })),
+  ];
   return `<section class="painel leitura-vivo">
     <header><h2>Leitura da partida</h2><small>mortes no placar do último Tab (${total})${historico ? ` · comparado com ${partidasTxt(historico.length)} suas` : ""}</small></header>
     ${cabo}
-    ${resumo}
-    ${dicas.length ? `<div class="dicas">${dicas.map((d) => {
-      const alvo = d.heroiId ? app.ref.heroi[d.heroiId] : null;
-      return `<div class="dica ${d.tipo}">${alvo ? `<img class="sinal" src="${alvo.retrato}" alt="${esc(alvo.nome)}">` : `<span class="sinal">${MARCA_DICA[d.tipo]}</span>`}
-        <div><b>${esc(d.titulo)}</b><span>${esc(d.texto)}</span>${chanceTexto(d.chance, COMO_DICA[d.id] || "assim")}</div></div>`;
-    }).join("")}</div>` : ""}
+    ${linhas.length ? `<div class="dicas">${linhas.map(linhaDica).join("")}</div>` : ""}
   </section>`;
+}
+
+function linhaDica(d) {
+  const alvo = d.heroiId ? app.ref.heroi[d.heroiId] : null;
+  const aberta = app.dicasAbertas.has(d.id);
+  const frase = d.chance ? chanceFrase(d.chance, d.como) : "";
+  return `<div class="dica ${d.tipo}${d.id === "placar" ? " principal" : ""}${aberta ? " aberta" : ""}">
+    <button type="button" class="dica-linha" data-dica="${esc(d.id)}" aria-expanded="${aberta}">
+      ${alvo ? `<img class="sinal" src="${alvo.retrato}" alt="${esc(alvo.nome)}">` : `<span class="sinal">${MARCA_DICA[d.tipo]}</span>`}
+      <b>${esc(d.titulo)}</b>
+      ${d.chance ? `<span class="chance" style="color:${corTaxa(d.chance.taxa)}" title="${esc(frase)}">${d.chance.taxa}%<small>vitória</small></span>` : ""}
+      <span class="seta" aria-hidden="true"></span>
+    </button>
+    ${aberta ? `<div class="dica-texto">${esc(d.texto)}${frase ? `<small>${esc(frase)}</small>` : ""}</div>` : ""}
+  </div>`;
 }
 
 function usosAoVivo(lista) {
@@ -1164,6 +1175,10 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if (d.abrir !== undefined && alvo.classList.contains("partida")) { location.hash = `#/partidas/${d.abrir}`; return; }
+  if (d.dica) {
+    if (!app.dicasAbertas.delete(d.dica)) app.dicasAbertas.add(d.dica);
+    return redesenharAoVivo();
+  }
   if (d.editarPartida) return abrirEdicao(Number(d.editarPartida));
   if (d.nova !== undefined) return abrirEdicao(null);
   if (d.fechar !== undefined) return fecharModal();
