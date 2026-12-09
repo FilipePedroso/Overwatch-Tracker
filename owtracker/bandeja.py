@@ -200,7 +200,8 @@ class Bandeja:
             item("Descartar", lambda: self.acoes["resultado"](None), alvo=sub)
             user32.AppendMenuW(menu, MF_POPUP, sub, f"Partida sem resultado: {e['pendente']}"[:80])
             separador()
-        item("Abrir o site", self.acoes["abrir_site"], padrao=True)
+        item("Abrir o OW Tracker", self.acoes["painel"], padrao=True)
+        item("Abrir o site", self.acoes["abrir_site"])
         if e.get("conta"):
             item("Desconectar a conta", self.acoes["desconectar"])
         else:
@@ -236,10 +237,10 @@ class Bandeja:
     def _janela(self, hwnd, msg, wparam, lparam):
         if msg == WM_BANDEJA:
             evento = lparam & 0xFFFF
-            if evento == WM_RBUTTONUP or evento == WM_LBUTTONUP:
+            if evento == WM_RBUTTONUP:
                 self._mostrar_menu()
-            elif evento == WM_LBUTTONDBLCLK:
-                self._executar(self.acoes["abrir_site"])
+            elif evento in (WM_LBUTTONUP, WM_LBUTTONDBLCLK):  # clique: a janela do app
+                self._executar(self.acoes["painel"])
             elif evento == NIN_BALLOONUSERCLICK:
                 self._executar(self.acoes["ao_clicar_aviso"])
             return 0

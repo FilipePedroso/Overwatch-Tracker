@@ -280,7 +280,9 @@ dele).
   MSIX).
 
 ## 8. Microsoft Store (fase 5)
-- Gerar o `.exe` com PyInstaller (ou Nuitka) e empacotar em MSIX.
+- Gerar o `.exe` com PyInstaller (ou Nuitka) e empacotar em MSIX. A janela da
+  conta usa CustomTkinter: no PyInstaller, `--collect-data customtkinter` (os
+  temas são arquivos .json do pacote). O tkinter vai junto com o Python.
 - `StartupTask` no manifesto (iniciar com o Windows).
 - Nome próprio, sem imagens da Blizzard no pacote, aviso de que o app não tem
   ligação com a Blizzard.
@@ -355,6 +357,12 @@ dele).
 - [x] Página "Conectar este PC" no próprio capturador (127.0.0.1:47815/conectar):
       Discord (PKCE, sessão própria do PC) ou e-mail e senha. Sessão guardada
       com DPAPI em `dados/sessao.bin`.
+- [x] Janela do app (`owtracker/janela.py`, CustomTkinter, nas cores do site),
+      aberta com um clique no ícone da bandeja ou pelo atalho (`/api/janela`).
+      Sem conta: e-mail e senha na janela; Discord no navegador (onde a pessoa
+      já está logada) com a janela atualizando sozinha. Conectado: painel com o
+      status, a fila de envio, o resultado não lido, abrir o site, iniciar com o
+      Windows, desconectar e sair. A página 127.0.0.1:47815/conectar fica como reserva.
 - [x] Sincronizar as correções de volta para `retratos.py`.
 - [x] `owtracker/nuvem.json` gerado por `gerar_site.py` (precisa de `SITE_URL` no `.env`).
 - [x] Supabase → Redirect URLs: `http://127.0.0.1:47815/**`.

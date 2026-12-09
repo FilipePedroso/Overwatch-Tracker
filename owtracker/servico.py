@@ -95,7 +95,7 @@ class Servico:
                 self._salvar_extras(self.ultimo_auto_id, r)
         if r.resultado is None:
             self.notificar("Partida sem resultado",
-                           f"{r.heroi} · {r.mapa}: não li o resultado. Clique no ícone do OW Tracker para escolher.")
+                           f"{r.heroi} · {r.mapa}: não li o resultado. Clique aqui para escolher.")
         else:
             self.notificar(f"{r.resultado} registrada", f"{r.heroi} · {r.mapa} · {r.modo}")
             self.nuvem.acordar()

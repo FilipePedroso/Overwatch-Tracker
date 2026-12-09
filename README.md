@@ -14,9 +14,13 @@ resultado), com histórico e winrate por herói, mapa e modo.
 ## Como usar
 
 1. Crie a sua conta no site da plataforma.
-2. Dê dois cliques em `OW Tracker.pyw` (ou `python -m owtracker`). Na primeira vez
-   abre a página **Conectar este PC**: entre com Discord ou e-mail e senha.
-3. Jogue. Cada partida aparece num aviso do Windows e vai para a sua conta.
+2. Instale a dependência da janela: `pip install -r requirements.txt`
+   (CustomTkinter; sem ela, a conexão abre no navegador).
+3. Dê dois cliques em `OW Tracker.pyw` (ou `python -m owtracker`). Na primeira vez
+   abre a janela **Conectar este PC**: entre com e-mail e senha ali mesmo, ou com
+   Discord (abre o navegador, onde você já está logado, e a janela atualiza
+   sozinha quando a conta conecta).
+4. Jogue. Cada partida aparece num aviso do Windows e vai para a sua conta.
    Com o site aberto (numa segunda tela, por exemplo), a partida em andamento
    aparece **ao vivo** no Dashboard e é atualizada a cada Tab. O cartão traz a
    **Leitura da partida**: mortes de cada time e dicas do que está acontecendo e
@@ -29,19 +33,24 @@ Sem internet ou sem conta conectada, as partidas ficam numa fila local
 (`dados/partidas.db`) e são enviadas depois. Heróis corrigidos no site voltam
 para o PC e ensinam a biblioteca de retratos.
 
-Ícone na bandeja: abrir o site, resultado de uma partida que não foi lido,
-*Iniciar com o Windows*, conectar/desconectar a conta e **Sair**.
+**Clique no ícone da bandeja** (ou abra o app pelo atalho): abre a janela do app,
+pequena. Sem conta, é a tela de conectar; conectado, o painel: o que o app está
+fazendo (lendo o jogo / aguardando o Overwatch), partidas aguardando envio,
+resultado de uma partida que não foi lido (Vitória/Derrota/Empate), *Abrir o
+site*, *Iniciar com o Windows*, desconectar e *Sair*. Fechar a janela não para o
+app. Botão direito no ícone: o menu (o mesmo, mais o *Modo diagnóstico*).
 `Ctrl+Shift+O` abre o site (funciona dentro do jogo).
 
 ### Como o app é montado
 
 ```
-OW Tracker.pyw ─► capturador em segundo plano (Python, sem dependências)
+OW Tracker.pyw ─► capturador em segundo plano (Python; só a janela usa CustomTkinter)
                    ├─ monitor: captura + OCR + detector (lê o jogo)
                    ├─ banco SQLite (dados/partidas.db): fila de envio
                    ├─ nuvem: envia para o Supabase e puxa as correções do site
                    ├─ bandeja: ícone, menu e avisos do Windows
-                   └─ servidor local 127.0.0.1:47815 (só a página de conectar)
+                   ├─ janela do app: conectar a conta e o painel (thread principal)
+                   └─ servidor local 127.0.0.1:47815 (retorno do Discord e página reserva)
 site/ (Cloudflare) ─► interface: dashboard, histórico, heróis, mapas, conta
 ```
 
@@ -258,7 +267,8 @@ owtracker/
   servico.py   liga o monitor ao banco (fila) e à nuvem; estado da bandeja
   nuvem.py     conta da plataforma: login, envio das partidas, correções do site
   bandeja.py   ícone perto do relógio, menu e avisos do Windows
-  servidor.py  servidor local (127.0.0.1): página para conectar a conta
+  janela.py    janela do app (CustomTkinter): conectar a conta e o painel do capturador
+  servidor.py  servidor local (127.0.0.1): retorno do Discord e página reserva de conectar
   sistema.py   Windows: iniciar com o sistema
   monitor.py   thread do modo automático + diagnóstico
   detector.py  regras: mapa, herói, modo e fim de partida

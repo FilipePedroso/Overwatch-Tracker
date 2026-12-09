@@ -5,7 +5,11 @@ da plataforma e o retorno do login com Discord.
     /conectar/discord   vai para o Discord (via Supabase, fluxo PKCE)
     /callback           volta do Discord com o código (?code=...&estado=...)
     /api/conectar       POST {email, senha}
+    /api/janela         POST: mostra a janela da conta (a outra cópia do app, aberta pelo atalho)
     /api/ping           a outra cópia do app pergunta se já há uma rodando
+
+A janela do app (janela.py) é o jeito normal de conectar; esta página fica para
+o retorno do Discord e para quando a janela não está disponível.
 
 Segurança:
 - escuta apenas em 127.0.0.1 e confere o cabeçalho Host (evita "DNS rebinding");
@@ -27,11 +31,12 @@ from .nuvem import ErroNuvem
 log = logging.getLogger("owtracker.servidor")
 
 
-def criar_servidor(servico, porta):
+def criar_servidor(servico, porta, abrir_janela=None):
     class Manipulador(_Manipulador):
         pass
     Manipulador.servico = servico
     Manipulador.porta = porta
+    Manipulador.abrir_janela = staticmethod(abrir_janela or (lambda: None))
     Manipulador.hosts = {f"127.0.0.1:{porta}", f"localhost:{porta}"}
     return ThreadingHTTPServer(("127.0.0.1", porta), Manipulador)
 
@@ -110,6 +115,9 @@ class _Manipulador(BaseHTTPRequestHandler):
         origem = self.headers.get("Origin")
         if self.headers.get("X-OWTracker") != "1" or (origem and origem not in {f"http://{h}" for h in self.hosts}):
             return self._json({"erro": "pedido não permitido"}, 403)
+        if self.path == "/api/janela":
+            self.abrir_janela()
+            return self._json({"ok": True})
         if self.path != "/api/conectar":
             return self._json({"erro": "não encontrado"}, 404)
         try:
@@ -162,7 +170,7 @@ class _Manipulador(BaseHTTPRequestHandler):
         return f"""
           <h1>PC conectado</h1>
           <div class="aviso ok">Conectado como <b>{html.escape(n.conta or "")}</b>. As partidas deste PC vão para a sua conta.</div>
-          <p class="explica">Pode fechar esta aba. O OW Tracker continua no ícone perto do relógio do Windows.</p>
+          <p class="explica">Pode fechar esta aba e voltar ao OW Tracker: ele continua no ícone perto do relógio do Windows.</p>
           {site}"""
 
 

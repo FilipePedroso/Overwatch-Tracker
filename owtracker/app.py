@@ -2,9 +2,10 @@
 
 Roda em segundo plano: lê o jogo, guarda as partidas numa fila local e envia
 para a sua conta na plataforma. Fica no ícone perto do relógio do Windows;
-a interface é o site. Para encerrar: ícone → Sair.
+a interface é o site, e a conta se conecta na janela do app (janela.py).
+Para encerrar: ícone → Sair.
 
-    python -m owtracker               abre (e, sem conta conectada, a página de conectar)
+    python -m owtracker               abre (e, sem conta conectada, a janela de conectar)
     python -m owtracker --minimizado  só o segundo plano (iniciar com o Windows)
 """
 
@@ -21,6 +22,7 @@ from pathlib import Path
 from . import janelas, sistema
 from .bandeja import Bandeja
 from .banco import PASTA_DADOS
+from .janela import JanelaConta
 from .servico import Servico, codigo_mudou_desde
 from .servidor import criar_servidor, rodar_em_segundo_plano
 
@@ -49,6 +51,17 @@ def ja_rodando():
         return False
 
 
+def pedir_janela():
+    """A cópia que já roda mostra a janela da conta (uma versão antiga não sabe: a página)."""
+    try:
+        pedido = urllib.request.Request(URL_LOCAL + "api/janela", data=b"{}", method="POST",
+                                        headers={"X-OWTracker": "1", "Content-Type": "application/json"})
+        with urllib.request.urlopen(pedido, timeout=2):
+            return
+    except OSError:
+        webbrowser.open(URL_LOCAL + "conectar")
+
+
 def configurar_log():
     PASTA_DADOS.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(filename=PASTA_DADOS / "app.log", level=logging.INFO,
@@ -71,20 +84,23 @@ def main():
     janelas.ativar_dpi_real()
     minimizado = "--minimizado" in sys.argv
     if ja_rodando():
-        if not minimizado:  # abrir de novo pelo atalho: mostra o site (ou a página de conectar)
-            webbrowser.open(URL_LOCAL + "conectar")
+        if not minimizado:  # abrir de novo pelo atalho: a cópia que já roda mostra a janela da conta
+            pedir_janela()
         return
 
     servico = Servico()
     nuvem = servico.nuvem
-    servidor = criar_servidor(servico, PORTA)
+    janela = JanelaConta(nuvem, URL_LOCAL, servico.sair)
+    servidor = criar_servidor(servico, PORTA, abrir_janela=janela.abrir)
     rodar_em_segundo_plano(servidor)
 
     def abrir_site():
-        webbrowser.open(nuvem.site if (nuvem.conectada and nuvem.site) else URL_LOCAL + "conectar")
+        if nuvem.conectada and nuvem.site:
+            webbrowser.open(nuvem.site)
+        else:
+            janela.abrir()
 
-    def conectar():
-        webbrowser.open(URL_LOCAL + "conectar")
+    conectar = janela.abrir
 
     def alternar_iniciar():
         sistema.definir_iniciar_com_windows(not sistema.inicia_com_windows())
@@ -109,12 +125,15 @@ def main():
             "atualizacao": codigo_mudou_desde(servico.inicio),
         }
 
-    bandeja = Bandeja(estado, {
-        "abrir_site": abrir_site, "conectar": conectar, "desconectar": nuvem.desconectar,
+    acoes = {
+        "painel": janela.abrir, "abrir_site": abrir_site, "conectar": conectar, "desconectar": nuvem.desconectar,
         "resultado": servico.confirmar_pendente, "iniciar_com_windows": alternar_iniciar,
         "diagnostico": alternar_diagnostico, "reiniciar": lambda: sair(True), "sair": sair,
-        "ao_clicar_aviso": lambda: (bandeja._mostrar_menu() if servico.pendente else abrir_site()),
-    })
+        # o aviso de partida sem resultado abre a janela, que tem os botões de resultado
+        "ao_clicar_aviso": lambda: (janela.abrir() if servico.pendente else abrir_site()),
+    }
+    janela.estado, janela.acoes = estado, acoes
+    bandeja = Bandeja(estado, acoes)
     bandeja.iniciar()
     servico.notificar = bandeja.avisar
     servico.ao_mudar = bandeja.atualizar
@@ -136,14 +155,11 @@ def main():
     log.info("no ar em %s (conta: %s)", URL_LOCAL, nuvem.conta or "não conectada")
     if not nuvem.conectada:
         bandeja.avisar("Conecte a sua conta", "As partidas ficam guardadas neste PC até você conectar a conta do site.")
-        if not minimizado:
-            conectar()
-    elif not minimizado:
-        bandeja.avisar("OW Tracker rodando", "Registrando as partidas. Clique no ícone para abrir o site.")
+    if not minimizado:  # aberto pelo atalho: mostra a janela (conectar, ou o painel)
+        janela.abrir()
 
     try:
-        while not servico.sair.wait(1):  # até "Sair" no ícone (ou Ctrl+C no terminal)
-            pass
+        janela.rodar()  # até "Sair" no ícone (ou Ctrl+C no terminal); mostra a janela da conta quando pedirem
     except KeyboardInterrupt:
         pass
     atalhos.parar()

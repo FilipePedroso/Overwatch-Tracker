@@ -1,0 +1,2 @@
+# Capturador (owtracker/). O resto do app usa só a biblioteca padrão do Python.
+customtkinter==5.2.2   # janela da conta (owtracker/janela.py); sem ela, a página no navegador
